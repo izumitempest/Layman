@@ -36,6 +36,18 @@ func main() {
 		}
 		buildScript(os.Args[2])
 
+	case "fmt", "format":
+		if len(os.Args) < 3 {
+			fmt.Println("Error: Missing file path for 'fmt' command.")
+			fmt.Println("Usage: layman fmt <script.dvn> [-w/--write]")
+			os.Exit(1)
+		}
+		writeBack := false
+		if len(os.Args) >= 4 && (os.Args[3] == "-w" || os.Args[3] == "--write") {
+			writeBack = true
+		}
+		formatScript(os.Args[2], writeBack)
+
 	case "lsp":
 		startLSP()
 
@@ -54,10 +66,11 @@ func printHelp() {
 	fmt.Println("Usage: layman <command> [arguments]")
 	fmt.Println()
 	fmt.Println("Commands:")
-	fmt.Println("  run <script.dvn>   Transpiles, compiles, and executes script immediately")
-	fmt.Println("  build <script.dvn> Transpiles and compiles script into a native standalone binary")
-	fmt.Println("  lsp                Starts the native Language Server over standard I/O")
-	fmt.Println("  help               Displays this help menu")
+	fmt.Println("  run <script.dvn>           Transpiles, compiles, and executes script immediately")
+	fmt.Println("  build <script.dvn>         Transpiles and compiles script into a native standalone binary")
+	fmt.Println("  fmt <script.dvn> [-w]      Formats and colorizes code (pass -w/--write to overwrite file)")
+	fmt.Println("  lsp                        Starts the native Language Server over standard I/O")
+	fmt.Println("  help                       Displays this help menu")
 }
 
 func runScript(filePath string) {
@@ -144,5 +157,27 @@ func startLSP() {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "LSP server error: %v\n", err)
 		os.Exit(1)
+	}
+}
+
+func formatScript(filePath string, writeBack bool) {
+	content, err := ioutil.ReadFile(filePath)
+	if err != nil {
+		fmt.Printf("Failed to read file: %v\n", err)
+		os.Exit(1)
+	}
+
+	formatted := compiler.FormatCode(string(content))
+
+	if writeBack {
+		err = ioutil.WriteFile(filePath, []byte(formatted), 0644)
+		if err != nil {
+			fmt.Printf("Failed to write file: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Printf("Successfully formatted: %s\n", filePath)
+	} else {
+		colorized := compiler.ColorizeCode(formatted)
+		fmt.Print(colorized)
 	}
 }

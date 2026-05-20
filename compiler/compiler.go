@@ -71,9 +71,15 @@ func divided_by(a, b interface{}) float64 {
 	return a.(float64) / b.(float64)
 }
 
-// Modulo helper
+// Modulo helper (true mathematical modulo)
 func modulo(a, b interface{}) float64 {
-	return math.Mod(a.(float64), b.(float64))
+	x := toFloat64(a)
+	y := toFloat64(b)
+	r := math.Mod(x, y)
+	if (r < 0 && y > 0) || (r > 0 && y < 0) {
+		r += y
+	}
+	return r
 }
 
 // Power helper
@@ -785,6 +791,10 @@ func (ti *TypeInferrer) VisitBringInNode(n *parser.BringInNode) interface{} {
 	return nil
 }
 
+type TranspilerScope struct {
+	Declared []string
+}
+
 // Transpiler: Go Code Generator using hyper-efficient strings.Builder
 type Transpiler struct {
 	builder      *strings.Builder
@@ -793,6 +803,8 @@ type Transpiler struct {
 	declaredVars map[string]bool
 	functions    map[string]*parser.FunctionDeclNode
 	inferrer     *TypeInferrer
+	scopes       []*TranspilerScope
+	varUsed      map[string]bool
 }
 
 // VisitBorrowNode implements [parser.Visitor].
@@ -806,6 +818,7 @@ func NewTranspiler() *Transpiler {
 		funcsBuilder: &strings.Builder{},
 		declaredVars: make(map[string]bool),
 		functions:    make(map[string]*parser.FunctionDeclNode),
+		varUsed:      make(map[string]bool),
 	}
 }
 
@@ -870,13 +883,53 @@ func (t *Transpiler) collectFunctions(node parser.Node) {
 	}
 }
 
+func (t *Transpiler) getValAsType(node parser.Node, nodeStr string, targetType string) string {
+	inferredType := "interface{}"
+	if t.inferrer != nil && node != nil {
+		if tName, ok := node.Accept(t.inferrer).(string); ok {
+			inferredType = tName
+		}
+	}
+	if inferredType == targetType {
+		return nodeStr
+	}
+	return fmt.Sprintf("%s.(%s)", nodeStr, targetType)
+}
+
+func (t *Transpiler) pushScope() {
+	t.scopes = append(t.scopes, &TranspilerScope{Declared: []string{}})
+}
+
+func (t *Transpiler) popScope() {
+	if len(t.scopes) == 0 {
+		return
+	}
+	scope := t.scopes[len(t.scopes)-1]
+	t.scopes = t.scopes[:len(t.scopes)-1]
+
+	for _, name := range scope.Declared {
+		if !t.varUsed[name] {
+			t.builder.WriteString(t.indent() + fmt.Sprintf("_ = %s\n", name))
+		}
+	}
+}
+
+func (t *Transpiler) declareVar(name string) {
+	t.declaredVars[name] = true
+	if len(t.scopes) > 0 {
+		t.scopes[len(t.scopes)-1].Declared = append(t.scopes[len(t.scopes)-1].Declared, name)
+	}
+}
+
 func (t *Transpiler) VisitProgramNode(n *parser.ProgramNode) interface{} {
+	t.pushScope()
 	for _, stmt := range n.Statements {
 		res := stmt.Accept(t)
 		if str, ok := res.(string); ok && str != "" {
 			t.builder.WriteString(t.indent() + str + "\n")
 		}
 	}
+	t.popScope()
 	return nil
 }
 
@@ -886,13 +939,12 @@ func (t *Transpiler) VisitSetNode(n *parser.SetNode) interface{} {
 	if t.declaredVars[n.Name] {
 		t.builder.WriteString(fmt.Sprintf("%s = %s\n", n.Name, valStr))
 	} else {
-		t.declaredVars[n.Name] = true
+		t.declareVar(n.Name)
 		if valStr == "nil" {
 			t.builder.WriteString(fmt.Sprintf("%s := interface{}(nil)\n", n.Name))
 		} else {
 			t.builder.WriteString(fmt.Sprintf("%s := %s\n", n.Name, valStr))
 		}
-		t.builder.WriteString(t.indent() + fmt.Sprintf("_ = %s\n", n.Name))
 	}
 	return nil
 }
@@ -910,7 +962,7 @@ func (t *Transpiler) VisitAskNode(n *parser.AskNode) interface{} {
 	if t.declaredVars[n.VariableName] {
 		t.builder.WriteString(fmt.Sprintf("fmt.Scanln(&%s)\n", n.VariableName))
 	} else {
-		t.declaredVars[n.VariableName] = true
+		t.declareVar(n.VariableName)
 		t.builder.WriteString(fmt.Sprintf("var %s string\n", n.VariableName))
 		t.builder.WriteString(t.indent() + fmt.Sprintf("fmt.Scanln(&%s)\n", n.VariableName))
 	}
@@ -921,13 +973,17 @@ func (t *Transpiler) VisitIfNode(n *parser.IfNode) interface{} {
 	condStr := n.Condition.Accept(t).(string)
 	t.builder.WriteString(t.indent() + fmt.Sprintf("if %s {\n", condStr))
 	t.indentVal++
+	t.pushScope()
 	n.ThenBranch.Accept(t)
+	t.popScope()
 	t.indentVal--
 
 	if n.ElseBranch != nil {
 		t.builder.WriteString(t.indent() + "} else {\n")
 		t.indentVal++
+		t.pushScope()
 		n.ElseBranch.Accept(t)
+		t.popScope()
 		t.indentVal--
 	}
 	t.builder.WriteString(t.indent() + "}\n")
@@ -941,13 +997,17 @@ func (t *Transpiler) VisitInspectNode(n *parser.InspectNode) interface{} {
 		valStr := c.ValueExpr.Accept(t).(string)
 		t.builder.WriteString(t.indent() + fmt.Sprintf("case %s:\n", valStr))
 		t.indentVal++
+		t.pushScope()
 		c.Body.Accept(t)
+		t.popScope()
 		t.indentVal--
 	}
 	if n.DefaultBranch != nil {
 		t.builder.WriteString(t.indent() + "default:\n")
 		t.indentVal++
+		t.pushScope()
 		n.DefaultBranch.Accept(t)
+		t.popScope()
 		t.indentVal--
 	}
 	t.builder.WriteString(t.indent() + "}\n")
@@ -958,7 +1018,9 @@ func (t *Transpiler) VisitWhileNode(n *parser.WhileNode) interface{} {
 	condStr := n.Condition.Accept(t).(string)
 	t.builder.WriteString(t.indent() + fmt.Sprintf("for %s {\n", condStr))
 	t.indentVal++
+	t.pushScope()
 	n.Body.Accept(t)
+	t.popScope()
 	t.indentVal--
 	t.builder.WriteString(t.indent() + "}\n")
 	return nil
@@ -971,8 +1033,10 @@ func (t *Transpiler) VisitForNode(n *parser.ForNode) interface{} {
 	t.builder.WriteString(t.indent())
 	t.builder.WriteString(fmt.Sprintf("for %s := %s; %s <= %s; %s++ {\n", n.VarName, startStr, n.VarName, endStr, n.VarName))
 	t.indentVal++
-	t.builder.WriteString(t.indent() + fmt.Sprintf("_ = %s\n", n.VarName))
+	t.pushScope()
+	t.declareVar(n.VarName)
 	n.Body.Accept(t)
+	t.popScope()
 	t.indentVal--
 	t.builder.WriteString(t.indent() + "}\n")
 	return nil
@@ -1003,12 +1067,13 @@ func (t *Transpiler) VisitFunctionDeclNode(n *parser.FunctionDeclNode) interface
 		oldVars[k] = v
 	}
 
+	t.pushScope()
 	for _, param := range n.Params {
-		t.builder.WriteString(t.indent() + fmt.Sprintf("_ = %s\n", param.Name))
-		t.declaredVars[param.Name] = true
+		t.declareVar(param.Name)
 	}
 
 	n.Body.Accept(t)
+	t.popScope()
 
 	// Restore parent scopes
 	t.declaredVars = oldVars
@@ -1037,7 +1102,7 @@ func (t *Transpiler) VisitRunCommandNode(n *parser.RunCommandNode) interface{} {
 	if t.declaredVars[n.OutputVar] {
 		t.builder.WriteString(fmt.Sprintf("%s = run_command(%s)\n", n.OutputVar, cmdStr))
 	} else {
-		t.declaredVars[n.OutputVar] = true
+		t.declareVar(n.OutputVar)
 		t.builder.WriteString(fmt.Sprintf("%s := run_command(%s)\n", n.OutputVar, cmdStr))
 	}
 	return nil
@@ -1054,7 +1119,7 @@ func (t *Transpiler) VisitFetchNode(n *parser.FetchNode) interface{} {
 	if t.declaredVars[n.VarName] {
 		t.builder.WriteString(fmt.Sprintf("%s = fetch(%s, %s)\n", n.VarName, urlStr, payloadStr))
 	} else {
-		t.declaredVars[n.VarName] = true
+		t.declareVar(n.VarName)
 		t.builder.WriteString(fmt.Sprintf("%s := fetch(%s, %s)\n", n.VarName, urlStr, payloadStr))
 	}
 	return nil
@@ -1080,7 +1145,7 @@ func (t *Transpiler) VisitWaitNode(n *parser.WaitNode) interface{} {
 	if t.declaredVars[n.TaskVarName] {
 		t.builder.WriteString(fmt.Sprintf("%s = <-%s\n", n.TaskVarName, chanName))
 	} else {
-		t.declaredVars[n.TaskVarName] = true
+		t.declareVar(n.TaskVarName)
 		t.builder.WriteString(fmt.Sprintf("%s := <-%s\n", n.TaskVarName, chanName))
 	}
 	return nil
@@ -1103,16 +1168,20 @@ func (t *Transpiler) VisitTryCatchNode(n *parser.TryCatchNode) interface{} {
 	t.builder.WriteString(t.indent() + "\tdefer func() {\n")
 	t.builder.WriteString(t.indent() + "\t\tif r := recover(); r != nil {\n")
 	t.indentVal += 3
+	t.pushScope()
 	if n.ErrorVar != "" {
+		t.declareVar(n.ErrorVar)
 		t.builder.WriteString(t.indent() + fmt.Sprintf("%s := fmt.Sprintf(\"%%v\", r)\n", n.ErrorVar))
-		t.builder.WriteString(t.indent() + fmt.Sprintf("_ = %s\n", n.ErrorVar)) // prevent unused variable Go errors
 	}
 	n.CatchBlock.Accept(t)
+	t.popScope()
 	t.indentVal -= 3
 	t.builder.WriteString(t.indent() + "\t\t}\n")
 	t.builder.WriteString(t.indent() + "\t}()\n")
 	t.indentVal++
+	t.pushScope()
 	n.TryBlock.Accept(t)
+	t.popScope()
 	t.indentVal--
 	t.builder.WriteString(t.indent() + "}()\n")
 	return nil
@@ -1219,9 +1288,8 @@ func (t *Transpiler) VisitReadFileNode(n *parser.ReadFileNode) interface{} {
 	if t.declaredVars[n.VarName] {
 		t.builder.WriteString(fmt.Sprintf("%s = read_file(%s)\n", n.VarName, pathStr))
 	} else {
-		t.declaredVars[n.VarName] = true
+		t.declareVar(n.VarName)
 		t.builder.WriteString(fmt.Sprintf("%s := read_file(%s)\n", n.VarName, pathStr))
-		t.builder.WriteString(t.indent() + fmt.Sprintf("_ = %s\n", n.VarName))
 	}
 	return nil
 }
@@ -1339,6 +1407,9 @@ func parseStringExpr(exprStr string) (parser.Node, error) {
 }
 
 func (t *Transpiler) VisitIdentifierNode(n *parser.IdentifierNode) interface{} {
+	if t.varUsed != nil {
+		t.varUsed[n.Name] = true
+	}
 	return n.Name
 }
 
@@ -1396,31 +1467,82 @@ func (t *Transpiler) VisitBinaryOpNode(n *parser.BinaryOpNode) interface{} {
 	leftStr := n.Left.Accept(t).(string)
 	rightStr := n.Right.Accept(t).(string)
 
+	leftType := "interface{}"
+	rightType := "interface{}"
+	if t.inferrer != nil {
+		if tName, ok := n.Left.Accept(t.inferrer).(string); ok {
+			leftType = tName
+		}
+		if tName, ok := n.Right.Accept(t.inferrer).(string); ok {
+			rightType = tName
+		}
+	}
+
 	switch n.Op {
 	case lexer.TokenType_PLUS:
+		if leftType == "float64" && rightType == "float64" {
+			return fmt.Sprintf("(%s + %s)", t.getValAsType(n.Left, leftStr, "float64"), t.getValAsType(n.Right, rightStr, "float64"))
+		}
+		if leftType == "string" && rightType == "string" {
+			return fmt.Sprintf("(%s + %s)", t.getValAsType(n.Left, leftStr, "string"), t.getValAsType(n.Right, rightStr, "string"))
+		}
+		exprType := "interface{}"
+		if t.inferrer != nil {
+			if tName, ok := n.Accept(t.inferrer).(string); ok {
+				exprType = tName
+			}
+		}
+		if exprType == "float64" || exprType == "string" || exprType == "bool" {
+			return fmt.Sprintf("plus(%s, %s).(%s)", leftStr, rightStr, exprType)
+		}
 		return fmt.Sprintf("plus(%s, %s)", leftStr, rightStr)
 	case lexer.TokenType_MINUS:
+		if leftType == "float64" && rightType == "float64" {
+			return fmt.Sprintf("(%s - %s)", t.getValAsType(n.Left, leftStr, "float64"), t.getValAsType(n.Right, rightStr, "float64"))
+		}
 		return fmt.Sprintf("minus(%s, %s)", leftStr, rightStr)
 	case lexer.TokenType_TIMES:
+		if leftType == "float64" && rightType == "float64" {
+			return fmt.Sprintf("(%s * %s)", t.getValAsType(n.Left, leftStr, "float64"), t.getValAsType(n.Right, rightStr, "float64"))
+		}
 		return fmt.Sprintf("times(%s, %s)", leftStr, rightStr)
 	case lexer.TokenType_DIVIDED_BY:
+		if leftType == "float64" && rightType == "float64" {
+			if rightStr != "0.000000" && rightStr != "0" && rightStr != "0.0" {
+				return fmt.Sprintf("(%s / %s)", t.getValAsType(n.Left, leftStr, "float64"), t.getValAsType(n.Right, rightStr, "float64"))
+			}
+		}
 		return fmt.Sprintf("divided_by(%s, %s)", leftStr, rightStr)
 	case lexer.TokenType_WHAT_REMAINS_FROM:
+		if leftType == "float64" && rightType == "float64" {
+			leftVal := t.getValAsType(n.Left, leftStr, "float64")
+			rightVal := t.getValAsType(n.Right, rightStr, "float64")
+			return fmt.Sprintf("func(x, y float64) float64 { r := math.Mod(x, y); if (r < 0 && y > 0) || (r > 0 && y < 0) { r += y }; return r }(%s, %s)", leftVal, rightVal)
+		}
 		return fmt.Sprintf("modulo(%s, %s)", leftStr, rightStr)
 	case lexer.TokenType_TO_THE_POWER_OF:
+		if leftType == "float64" && rightType == "float64" {
+			return fmt.Sprintf("math.Pow(%s, %s)", t.getValAsType(n.Left, leftStr, "float64"), t.getValAsType(n.Right, rightStr, "float64"))
+		}
 		return fmt.Sprintf("power(%s, %s)", leftStr, rightStr)
 	case lexer.TokenType_AND:
-		return fmt.Sprintf("%s.(bool) && %s.(bool)", leftStr, rightStr)
+		return fmt.Sprintf("(%s && %s)", t.getValAsType(n.Left, leftStr, "bool"), t.getValAsType(n.Right, rightStr, "bool"))
 	case lexer.TokenType_OR:
-		return fmt.Sprintf("%s.(bool) || %s.(bool)", leftStr, rightStr)
+		return fmt.Sprintf("(%s || %s)", t.getValAsType(n.Left, leftStr, "bool"), t.getValAsType(n.Right, rightStr, "bool"))
 	case lexer.TokenType_IS_EQUAL_TO:
-		return fmt.Sprintf("%s == %s", leftStr, rightStr)
+		return fmt.Sprintf("(%s == %s)", leftStr, rightStr)
 	case lexer.TokenType_IS_NOT_EQUAL_TO:
-		return fmt.Sprintf("%s != %s", leftStr, rightStr)
+		return fmt.Sprintf("(%s != %s)", leftStr, rightStr)
 	case lexer.TokenType_IS_GREATER_THAN:
-		return fmt.Sprintf("toFloat64(%s) > toFloat64(%s)", leftStr, rightStr)
+		if leftType == "float64" && rightType == "float64" {
+			return fmt.Sprintf("(%s > %s)", t.getValAsType(n.Left, leftStr, "float64"), t.getValAsType(n.Right, rightStr, "float64"))
+		}
+		return fmt.Sprintf("(toFloat64(%s) > toFloat64(%s))", leftStr, rightStr)
 	case lexer.TokenType_IS_LESS_THAN:
-		return fmt.Sprintf("toFloat64(%s) < toFloat64(%s)", leftStr, rightStr)
+		if leftType == "float64" && rightType == "float64" {
+			return fmt.Sprintf("(%s < %s)", t.getValAsType(n.Left, leftStr, "float64"), t.getValAsType(n.Right, rightStr, "float64"))
+		}
+		return fmt.Sprintf("(toFloat64(%s) < toFloat64(%s))", leftStr, rightStr)
 	}
 	return fmt.Sprintf("(%s %s %s)", leftStr, n.Op, rightStr)
 }
@@ -1428,6 +1550,15 @@ func (t *Transpiler) VisitBinaryOpNode(n *parser.BinaryOpNode) interface{} {
 func (t *Transpiler) VisitUnaryOpNode(n *parser.UnaryOpNode) interface{} {
 	exprStr := n.Expr.Accept(t).(string)
 	if n.Op == lexer.TokenType_MINUS {
+		exprType := "interface{}"
+		if t.inferrer != nil {
+			if tName, ok := n.Expr.Accept(t.inferrer).(string); ok {
+				exprType = tName
+			}
+		}
+		if exprType == "float64" {
+			return fmt.Sprintf("-%s", t.getValAsType(n.Expr, exprStr, "float64"))
+		}
 		return fmt.Sprintf("negate(%s)", exprStr)
 	}
 	return exprStr
