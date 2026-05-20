@@ -1,4 +1,4 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { codeExamples } from '../../lib/codeExamples';
@@ -15,6 +15,15 @@ export function Comparison() {
   const leftBgRef = useRef<HTMLDivElement>(null);
   const lineCounterRef = useRef<HTMLSpanElement>(null);
   const leftCodeRef = useRef<HTMLDivElement>(null);
+
+  const [isMobile, setIsMobile] = useState(false);
+
+  useEffect(() => {
+    const checkMobile = () => setIsMobile(window.innerWidth < 768);
+    checkMobile();
+    window.addEventListener('resize', checkMobile);
+    return () => window.removeEventListener('resize', checkMobile);
+  }, []);
 
   useEffect(() => {
     // Media query check - only do scroll trigger on desktop
@@ -82,7 +91,7 @@ export function Comparison() {
       <div 
         ref={leftPanelRef} 
         className="w-full md:w-1/2 h-full relative"
-        style={{ transform: "translateX(-100%)" }} // Handled via component setup correctly for desktop
+        style={isMobile ? undefined : { transform: "translateX(-100%)" }} // Handled via component setup correctly for desktop
       >
         <div ref={leftBgRef} className="absolute inset-0 bg-[#0A0905] z-0 opacity-0 transition-none" />
         
@@ -123,7 +132,7 @@ export function Comparison() {
       <div 
         ref={rightPanelRef} 
         className="w-full md:w-1/2 h-full bg-ink relative"
-        style={{ transform: "translateX(100%)" }}
+        style={isMobile ? undefined : { transform: "translateX(100%)" }}
       >
         <div className="relative z-10 w-full h-full p-8 md:p-16 flex flex-col h-full">
           <div className="flex items-center gap-4 mb-12">

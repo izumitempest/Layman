@@ -17,7 +17,7 @@ export function ClosingCTA() {
       {/* 3D Background */}
       <div className="absolute inset-0 z-0">
         {!isMobile ? (
-          <Canvas camera={{ position: [0, 0, 500], fov: 60 }} frameloop="demand">
+          <Canvas camera={{ position: [0, 0, 500], fov: 60 }} frameloop="always">
             <StarField />
           </Canvas>
         ) : (

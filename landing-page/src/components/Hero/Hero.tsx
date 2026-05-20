@@ -34,7 +34,7 @@ export function Hero() {
       >
         {!isMobile ? (
           <div className="w-[70vw] h-[70vw] max-w-[800px] max-h-[800px] [mask-image:radial-gradient(ellipse_at_center,black_30%,transparent_70%)]">
-            <Canvas camera={{ position: [0, 0, 8], fov: 45 }} frameloop="demand">
+            <Canvas camera={{ position: [0, 0, 8], fov: 45 }} frameloop="always">
               <CompilerGlobe />
             </Canvas>
           </div>

@@ -7,7 +7,7 @@ interface TerminalProps {
 }
 
 export function Terminal({ code }: TerminalProps) {
-  const lines = code.split('\\n');
+  const lines = code.split('\n');
   const [copied, setCopied] = useState(false);
 
   const handleCopy = () => {

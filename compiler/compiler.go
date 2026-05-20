@@ -349,8 +349,8 @@ func get_args() []interface{} {
 }
 
 // Convert system secrets (env vars)
-func get_secrets() map[string]interface{} {
-	secrets := make(map[string]interface{})
+func get_secrets() map[string]string {
+	secrets := make(map[string]string)
 	for _, env := range os.Environ() {
 		parts := strings.SplitN(env, "=", 2)
 		if len(parts) == 2 {
@@ -358,6 +358,23 @@ func get_secrets() map[string]interface{} {
 		}
 	}
 	return secrets
+}
+
+// Convert any type to string representation without reflection overhead for basic types
+func to_str(v interface{}) string {
+	if v == nil {
+		return "nothing"
+	}
+	switch val := v.(type) {
+	case string:
+		return val
+	case float64:
+		return strconv.FormatFloat(val, 'f', -1, 64)
+	case bool:
+		return strconv.FormatBool(val)
+	default:
+		return fmt.Sprintf("%v", val)
+	}
 }
 
 // Pause helper
@@ -770,7 +787,8 @@ func (ti *TypeInferrer) VisitBringInNode(n *parser.BringInNode) interface{} {
 
 // Transpiler: Go Code Generator using hyper-efficient strings.Builder
 type Transpiler struct {
-	builder      strings.Builder
+	builder      *strings.Builder
+	funcsBuilder *strings.Builder
 	indentVal    int
 	declaredVars map[string]bool
 }
@@ -782,6 +800,8 @@ func (t *Transpiler) VisitBorrowNode(n *parser.BorrowNode) interface{} {
 
 func NewTranspiler() *Transpiler {
 	return &Transpiler{
+		builder:      &strings.Builder{},
+		funcsBuilder: &strings.Builder{},
 		declaredVars: make(map[string]bool),
 	}
 }
@@ -803,14 +823,19 @@ func (t *Transpiler) Transpile(node parser.Node) (out string, err error) {
 		return "", err
 	}
 
-	t.builder.WriteString(GO_PRELUDE)
-	t.builder.WriteString("\nfunc main() {\n")
 	t.indentVal = 1
-
 	node.Accept(t)
 
-	t.builder.WriteString("}\n")
-	return t.builder.String(), nil
+	// Assemble final Go source with package-level functions outside main block
+	var finalBuilder strings.Builder
+	finalBuilder.WriteString(GO_PRELUDE)
+	finalBuilder.WriteString("\n\n")
+	finalBuilder.WriteString(t.funcsBuilder.String())
+	finalBuilder.WriteString("\nfunc main() {\n")
+	finalBuilder.WriteString(t.builder.String())
+	finalBuilder.WriteString("}\n")
+
+	return finalBuilder.String(), nil
 }
 
 func (t *Transpiler) VisitProgramNode(n *parser.ProgramNode) interface{} {
@@ -922,9 +947,13 @@ func (t *Transpiler) VisitForNode(n *parser.ForNode) interface{} {
 }
 
 func (t *Transpiler) VisitFunctionDeclNode(n *parser.FunctionDeclNode) interface{} {
-	t.builder.WriteString(t.indent() + fmt.Sprintf("var %s func(args ...interface{}) interface{}\n", n.Name))
-	t.builder.WriteString(t.indent() + fmt.Sprintf("_ = %s\n", n.Name))
-	t.builder.WriteString(t.indent() + fmt.Sprintf("%s = func(args ...interface{}) interface{} {\n", n.Name))
+	// Temporarily redirect builder output to funcsBuilder to define at package level
+	oldBuilder := t.builder
+	t.builder = t.funcsBuilder
+	oldIndent := t.indentVal
+	t.indentVal = 0
+
+	t.builder.WriteString(t.indent() + fmt.Sprintf("func %s(args ...interface{}) interface{} {\n", n.Name))
 	t.indentVal++
 
 	// Function scope variables tracking
@@ -954,7 +983,12 @@ func (t *Transpiler) VisitFunctionDeclNode(n *parser.FunctionDeclNode) interface
 	t.declaredVars = oldVars
 	t.builder.WriteString(t.indent() + "return nil\n")
 	t.indentVal--
-	t.builder.WriteString(t.indent() + "}\n")
+	t.builder.WriteString(t.indent() + "}\n\n")
+
+	// Restore builder output and indentation level
+	t.funcsBuilder = t.builder
+	t.builder = oldBuilder
+	t.indentVal = oldIndent
 
 	t.declaredVars[n.Name] = true
 	return nil
@@ -1218,11 +1252,22 @@ func (t *Transpiler) VisitLiteralNode(n *parser.LiteralNode) interface{} {
 			parts = append(parts, strings.ReplaceAll(string(currentPart), "\"", "\\\""))
 		}
 
-		formatStr := strings.Join(parts, "")
-		if len(args) == 0 {
-			return fmt.Sprintf(`"%s"`, formatStr)
+		var concatParts []string
+		argIdx := 0
+		for _, part := range parts {
+			if part == "%v" {
+				if argIdx < len(args) {
+					concatParts = append(concatParts, fmt.Sprintf("to_str(%s)", args[argIdx]))
+					argIdx++
+				}
+			} else if part != "" {
+				concatParts = append(concatParts, fmt.Sprintf(`"%s"`, part))
+			}
 		}
-		return fmt.Sprintf(`fmt.Sprintf("%s", %s)`, formatStr, strings.Join(args, ", "))
+		if len(concatParts) == 0 {
+			return `""`
+		}
+		return strings.Join(concatParts, " + ")
 
 	case float64:
 		return fmt.Sprintf("%f", v)
