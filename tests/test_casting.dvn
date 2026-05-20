@@ -1,0 +1,10 @@
+#!/usr/bin/env ./dvn
+note: Test type casting
+
+set user_input to "123"
+set num to number from user_input
+say "Number is " plus num
+
+set val to 42
+set txt to text from val
+say "Text is " plus txt

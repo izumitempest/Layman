@@ -1,0 +1,21 @@
+#!/usr/bin/env ./dvn
+note: Test standard library
+
+set my_text to "hello world"
+say length of my_text
+say uppercase of my_text
+say replace "world" with "dvn" in my_text
+
+say round 3.6
+say absolute value of minus 5
+
+say "Random number:"
+set r to random number between 1 and 10
+say r
+
+say "System time:"
+say current system time
+
+say "Pausing for 1 second..."
+pause for 1 seconds
+say "Done."

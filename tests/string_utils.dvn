@@ -1,0 +1,6 @@
+let counter be 100.000000
+
+to print_counter
+    say "string_utils internal counter value:"
+    say counter
+end

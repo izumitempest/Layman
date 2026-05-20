@@ -1,0 +1,23 @@
+note: Test of Error Boundaries and Assertions in Layman
+
+attempt
+    let parsed be json parsed from "malformed"
+    say "This should not be reached"
+on error as err
+    say "Success: Caught parsing error -> " plus err
+end
+
+verify that "Math additions are correct"
+    let x be 10
+    let y be 20
+    let sum be x plus y
+    ensure sum is equal to 30
+end
+
+verify that "Ensure statements correctly intercept assertion failures"
+    attempt
+        ensure 2 is equal to 3
+    on error as e
+        say "Success: Ensure intercepted as error -> " plus e
+    end
+end

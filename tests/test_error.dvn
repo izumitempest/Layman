@@ -1,0 +1,22 @@
+#!/usr/bin/env ./dvn
+note: Test error handling
+
+attempt
+    let x be 10 divided by 0
+    say "This should not be printed"
+on error
+    say "Caught division by zero!"
+end
+
+say "Program continues..."
+
+attempt
+    let secrets be system secrets
+    let password be secrets's password
+    
+    if password is not equal to "1234567890" then
+        say "Password is not 1234567890"
+    end
+on error
+    say "Error caught successfully!"
+end

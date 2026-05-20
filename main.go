@@ -1,0 +1,148 @@
+package main
+
+import (
+	"fmt"
+	"io/ioutil"
+	"layman/compiler"
+	"layman/lsp"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+)
+
+func main() {
+	if len(os.Args) < 2 {
+		printHelp()
+		return
+	}
+
+	command := os.Args[1]
+
+	switch command {
+	case "run":
+		if len(os.Args) < 3 {
+			fmt.Println("Error: Missing file path for 'run' command.")
+			fmt.Println("Usage: layman run <script.dvn>")
+			os.Exit(1)
+		}
+		runScript(os.Args[2])
+
+	case "build":
+		if len(os.Args) < 3 {
+			fmt.Println("Error: Missing file path for 'build' command.")
+			fmt.Println("Usage: layman build <script.dvn>")
+			os.Exit(1)
+		}
+		buildScript(os.Args[2])
+
+	case "lsp":
+		startLSP()
+
+	case "help":
+		printHelp()
+
+	default:
+		fmt.Printf("Error: Unknown command '%s'\n", command)
+		printHelp()
+		os.Exit(1)
+	}
+}
+
+func printHelp() {
+	fmt.Println("⚡ The Layman Language Toolchain (Go-Powered)")
+	fmt.Println("Usage: layman <command> [arguments]")
+	fmt.Println()
+	fmt.Println("Commands:")
+	fmt.Println("  run <script.dvn>   Transpiles, compiles, and executes script immediately")
+	fmt.Println("  build <script.dvn> Transpiles and compiles script into a native standalone binary")
+	fmt.Println("  lsp                Starts the native Language Server over standard I/O")
+	fmt.Println("  help               Displays this help menu")
+}
+
+func runScript(filePath string) {
+	goCode, err := compileToGo(filePath)
+	if err != nil {
+		fmt.Printf("Compilation failed: %v\n", err)
+		os.Exit(1)
+	}
+
+	// Write to temporary Go file
+	tmpFile := "layman_temp_run.go"
+	err = ioutil.WriteFile(tmpFile, []byte(goCode), 0644)
+	if err != nil {
+		fmt.Printf("Failed to write temporary Go build file: %v\n", err)
+		os.Exit(1)
+	}
+	defer os.Remove(tmpFile)
+
+	// Execute go run
+	cmd := exec.Command("go", "run", tmpFile)
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	cmd.Stdin = os.Stdin
+
+	err = cmd.Run()
+	os.Remove(tmpFile)
+	if err != nil {
+		os.Exit(1)
+	}
+}
+
+func buildScript(filePath string) {
+	goCode, err := compileToGo(filePath)
+	if err != nil {
+		fmt.Printf("Compilation failed: %v\n", err)
+		os.Exit(1)
+	}
+
+	baseName := strings.TrimSuffix(filepath.Base(filePath), filepath.Ext(filePath))
+	goFile := baseName + ".layman.go"
+
+	err = ioutil.WriteFile(goFile, []byte(goCode), 0644)
+	if err != nil {
+		fmt.Printf("Failed to write Go source file: %v\n", err)
+		os.Exit(1)
+	}
+	defer os.Remove(goFile)
+
+	fmt.Printf("Compiling native machine binary '%s'...\n", baseName)
+	cmd := exec.Command("go", "build", "-o", baseName, goFile)
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+
+	err = cmd.Run()
+	if err != nil {
+		fmt.Println("Native machine compilation failed.")
+		os.Exit(1)
+	}
+
+	fmt.Printf("Successfully built standalone executable: ./%s\n", baseName)
+}
+
+func compileToGo(filePath string) (string, error) {
+	// Step 1: Recursively link and merge files into a unified AST
+	linker := compiler.NewLinker()
+	ast, err := linker.Link(filePath)
+	if err != nil {
+		return "", err
+	}
+
+	// Step 2: Go transpilation & static type inference check
+	transpiler := compiler.NewTranspiler()
+	goCode, err := transpiler.Transpile(ast)
+	if err != nil {
+		return "", fmt.Errorf("Transpilation error: %w", err)
+	}
+
+	return goCode, nil
+}
+
+func startLSP() {
+	server := lsp.NewServer(os.Stdin)
+	err := server.Start()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "LSP server error: %v\n", err)
+		os.Exit(1)
+	}
+}

@@ -1,0 +1,277 @@
+package lsp
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"layman/compiler"
+	"layman/lexer"
+	"layman/parser"
+	"strings"
+)
+
+type Server struct {
+	conn      *Connection
+	workspace *Workspace
+}
+
+func NewServer(r io.Reader) *Server {
+	return &Server{
+		conn:      NewConnection(r),
+		workspace: NewWorkspace(),
+	}
+}
+
+// Start runs the JSON-RPC main listener loop.
+func (s *Server) Start() error {
+	for {
+		req, err := s.conn.ReadMessage()
+		if err != nil {
+			if err == io.EOF {
+				return nil
+			}
+			return err
+		}
+
+		err = s.handleRequest(req)
+		if err != nil {
+			// Write error response if id is present
+			if req.ID != nil {
+				resp := Response{
+					JsonRPC: "2.0",
+					ID:      req.ID,
+					Error: &RPCError{
+						Code:    -32603,
+						Message: err.Error(),
+					},
+				}
+				_ = WriteMessage(resp)
+			}
+		}
+	}
+}
+
+type TextDocumentItem struct {
+	URI  string `json:"uri"`
+	Text string `json:"text"`
+}
+
+type DidOpenTextDocumentParams struct {
+	TextDocument TextDocumentItem `json:"textDocument"`
+}
+
+type TextDocumentContentChangeEvent struct {
+	Text string `json:"text"`
+}
+
+type DidChangeTextDocumentParams struct {
+	TextDocument struct {
+		URI string `json:"uri"`
+	} `json:"textDocument"`
+	ContentChanges []TextDocumentContentChangeEvent `json:"contentChanges"`
+}
+
+type DidCloseTextDocumentParams struct {
+	TextDocument struct {
+		URI string `json:"uri"`
+	} `json:"textDocument"`
+}
+
+type HoverParams struct {
+	TextDocument struct {
+		URI string `json:"uri"`
+	} `json:"textDocument"`
+	Position Position `json:"position"`
+}
+
+type HoverResult struct {
+	Contents MarkupContent `json:"contents"`
+}
+
+type MarkupContent struct {
+	Kind  string `json:"kind"` // "markdown"
+	Value string `json:"value"`
+}
+
+func (s *Server) handleRequest(req *Request) error {
+	switch req.Method {
+	case "initialize":
+		result := map[string]interface{}{
+			"capabilities": map[string]interface{}{
+				"textDocumentSync": 1, // Full document synchronization
+				"hoverProvider":    true,
+			},
+		}
+		resp := Response{
+			JsonRPC: "2.0",
+			ID:      req.ID,
+			Result:  result,
+		}
+		return WriteMessage(resp)
+
+	case "initialized":
+		return nil
+
+	case "textDocument/didOpen":
+		var params DidOpenTextDocumentParams
+		err := json.Unmarshal(req.Params, &params)
+		if err != nil {
+			return err
+		}
+		s.workspace.Put(params.TextDocument.URI, params.TextDocument.Text)
+		return nil
+
+	case "textDocument/didChange":
+		var params DidChangeTextDocumentParams
+		err := json.Unmarshal(req.Params, &params)
+		if err != nil {
+			return err
+		}
+		if len(params.ContentChanges) > 0 {
+			s.workspace.Put(params.TextDocument.URI, params.ContentChanges[0].Text)
+		}
+		return nil
+
+	case "textDocument/didClose":
+		var params DidCloseTextDocumentParams
+		err := json.Unmarshal(req.Params, &params)
+		if err != nil {
+			return err
+		}
+		s.workspace.Delete(params.TextDocument.URI)
+		return nil
+
+	case "textDocument/hover":
+		var params HoverParams
+		err := json.Unmarshal(req.Params, &params)
+		if err != nil {
+			return err
+		}
+
+		hoverInfo := s.getHoverInfo(params.TextDocument.URI, params.Position)
+		resp := Response{
+			JsonRPC: "2.0",
+			ID:      req.ID,
+			Result: HoverResult{
+				Contents: MarkupContent{
+					Kind:  "markdown",
+					Value: hoverInfo,
+				},
+			},
+		}
+		return WriteMessage(resp)
+	}
+
+	return nil
+}
+
+// getHoverInfo parses the source dynamically and matches coordinates to variables, keywords, and functions using TypeInferrer.
+func (s *Server) getHoverInfo(uri string, pos Position) string {
+	text, exists := s.workspace.Get(uri)
+	if !exists {
+		return ""
+	}
+
+	lines := strings.Split(text, "\n")
+	if pos.Line >= len(lines) {
+		return ""
+	}
+	lineText := lines[pos.Line]
+
+	// Extract hovered word boundaries
+	word := getWordAtColumn(lineText, pos.Character)
+	if word == "" {
+		return ""
+	}
+
+	// 1. Support hovering over built-in core standard keywords / operators
+	switch word {
+	case "fetch":
+		return "### `fetch` Standard HTTP Client\nPerforms an asynchronous HTTP networking request (GET/POST) and maps the parsed JSON body back into Layman variables."
+	case "background", "background_job", "bg":
+		return "### `in the background as` Concurrency\nSpawns the target function inside a concurrent goroutine, returning a channel synchronization handle."
+	case "pause":
+		return "### `pause for` Routine Sleep\nBlocks execution of the thread for the specified duration of seconds."
+	case "wait":
+		return "### `wait for` Channel Sync\nBlocks execution until the target background task finishes and returns its resolution payload."
+	case "json":
+		return "### Native JSON Parser / Stringifier\nHandles automatic conversions between raw Layman Objects and serialized string schemas."
+	}
+
+	// 2. Perform dynamic Lexing/Parsing & Type Inference mapping in Go
+	l := lexer.NewLexer(text)
+	tokens, err := l.Tokenize()
+	if err == nil {
+		p := parser.NewParser(tokens)
+		ast, err := p.Parse()
+		if err == nil {
+			ti := compiler.NewTypeInferrer()
+			_ = ti.Infer(ast)
+
+			// Look up variable dynamic type inside TypeInferrer Environment
+			if inferredType, exists := ti.Environment[word]; exists {
+				var category string
+				var desc string
+
+				switch inferredType {
+				case "float64":
+					category = "Number (IEEE 754 float64)"
+					desc = "Supports arithmetic arithmetic operators (+, -, *, /) and modulo what remains from."
+				case "string":
+					category = "String (Text)"
+					desc = "UTF-8 encoded string. Supports concatenation via the 'plus' operator."
+				case "bool":
+					category = "Boolean (true/false)"
+					desc = "Conditional boolean value used in repeat while / if blocks."
+				case "[]interface{}":
+					category = "List (a list containing)"
+					desc = "Sequential elements slice. Access items using `item INDEX from LIST`."
+				case "map[string]interface{}":
+					category = "Object (an object where)"
+					desc = "Static map containing properties. Access values using `'s` or `’s`."
+				case "chan interface{}":
+					category = "Task Handle (chan interface{})"
+					desc = "Background goroutine thread handle. Join using `wait for`."
+				case "func":
+					category = "Function Closure"
+					desc = "Executable layman block containing local variable scopes."
+				default:
+					category = "Dynamic value"
+					desc = "Resolved dynamically."
+				}
+
+				return fmt.Sprintf("### ⚡ Layman Variable\n**Name**: `%s`\n**Inferred Type**: `%s`\n\n%s", word, category, desc)
+			}
+		}
+	}
+
+	return ""
+}
+
+func getWordAtColumn(line string, col int) string {
+	if col >= len(line) {
+		return ""
+	}
+
+	// Find starting boundary
+	start := col
+	for start > 0 && isWordChar(line[start-1]) {
+		start--
+	}
+
+	// Find ending boundary
+	end := col
+	for end < len(line) && isWordChar(line[end]) {
+		end++
+	}
+
+	if start >= end {
+		return ""
+	}
+
+	return line[start:end]
+}
+
+func isWordChar(c byte) bool {
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
+}

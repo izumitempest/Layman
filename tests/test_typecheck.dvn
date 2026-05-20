@@ -1,0 +1,19 @@
+#!/usr/bin/env ./dvn
+note: Test type checking
+
+set x to 42
+if x is a number then
+    say "x is a number"
+otherwise
+    say "x is not a number"
+finish
+
+set y to "hello"
+if y is a text then
+    say "y is a text"
+finish
+
+set z to a list of 1, 2, 3
+if z is a list then
+    say "z is a list"
+finish

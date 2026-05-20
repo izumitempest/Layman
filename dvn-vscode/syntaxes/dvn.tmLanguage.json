@@ -1,0 +1,79 @@
+{
+    "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+    "name": "Layman",
+    "patterns": [
+        {
+            "include": "#comments"
+        },
+        {
+            "include": "#keywords"
+        },
+        {
+            "include": "#strings"
+        },
+        {
+            "include": "#numbers"
+        },
+        {
+            "include": "#operators"
+        }
+    ],
+    "repository": {
+        "comments": {
+            "patterns": [
+                {
+                    "name": "comment.line.dvn",
+                    "match": "\\bnote:.*$"
+                }
+            ]
+        },
+        "keywords": {
+            "patterns": [
+                {
+                    "name": "keyword.control.dvn",
+                    "match": "\\b(if|then|else|keep going while|for every number from|to|as|using|return|do|attempt|on error|end|stop repeating|skip to next|check|if it is|use everything from|read|write|bring in|borrow)\\b"
+                },
+                {
+                    "name": "storage.type.dvn",
+                    "match": "\\b(let|be|keep|nothing|system arguments|system secrets)\\b"
+                },
+                {
+                    "name": "support.function.dvn",
+                    "match": "\\b(say|ask|add|increase|decrease|length of|uppercase of|replace|round|positive version of|random number between|current system time|pause for)\\b"
+                }
+            ]
+        },
+        "strings": {
+            "patterns": [
+                {
+                    "name": "string.quoted.double.dvn",
+                    "begin": "\"",
+                    "end": "\"",
+                    "patterns": [
+                        {
+                            "name": "variable.interpolation.dvn",
+                            "match": "\\{.*?\\}"
+                        }
+                    ]
+                }
+            ]
+        },
+        "numbers": {
+            "patterns": [
+                {
+                    "name": "constant.numeric.dvn",
+                    "match": "\\b\\d+(\\.\\d+)?\\b"
+                }
+            ]
+        },
+        "operators": {
+            "patterns": [
+                {
+                    "name": "keyword.operator.dvn",
+                    "match": "\\b(plus|minus|times|divided by|what remains from|to the power of|is equal to|is not equal to|is greater than|is less than|and|or|not|of|by|from|is a|with|inside|seconds?|a number|text|boolean|list|object)\\b"
+                }
+            ]
+        }
+    },
+    "scopeName": "source.dvn"
+}

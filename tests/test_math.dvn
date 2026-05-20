@@ -1,0 +1,10 @@
+#!/usr/bin/env ./dvn
+note: Test advanced math
+
+let x be what remains from 10 divided by 3
+say "10 remainder of 3 is " plus x
+
+let y be 2 to the power of 3
+say "2 to the power of 3 is " plus y
+
+

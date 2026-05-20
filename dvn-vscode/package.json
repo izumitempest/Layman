@@ -1,0 +1,45 @@
+{
+    "name": "layman-lang",
+    "displayName": "Layman Language Support",
+    "description": "Rich language support, syntax highlighting, and formatting for Layman programming language (.dvn files).",
+    "version": "1.0.0",
+    "publisher": "izumi",
+    "icon": "icon.png",
+    "main": "./extension.js",
+    "activationEvents": [
+        "onLanguage:dvn"
+    ],
+    "engines": {
+        "vscode": "^1.60.0"
+    },
+    "categories": [
+        "Programming Languages",
+        "Formatters"
+    ],
+    "contributes": {
+        "languages": [
+            {
+                "id": "dvn",
+                "aliases": [
+                    "Layman",
+                    "layman"
+                ],
+                "extensions": [
+                    ".dvn"
+                ],
+                "icon": "./icon.png",
+                "configuration": "./language-configuration.json"
+            }
+        ],
+        "grammars": [
+            {
+                "language": "dvn",
+                "scopeName": "source.dvn",
+                "path": "./syntaxes/dvn.tmLanguage.json"
+            }
+        ]
+    },
+    "dependencies": {
+        "vscode-languageclient": "^9.0.1"
+    }
+}

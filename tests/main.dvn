@@ -1,0 +1,13 @@
+use everything from "math.dvn"
+use everything from "string_utils.dvn"
+
+let counter be 5.000000
+
+say "Initial main counter:"
+say counter
+
+do increment
+do print_counter
+
+say "Final main counter:"
+say counter

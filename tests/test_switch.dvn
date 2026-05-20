@@ -1,0 +1,13 @@
+#!/usr/bin/env ./dvn
+note: Test switch statements
+
+let x be 1
+
+check x
+if it is 1 then
+    say "x is 1"
+if it is 2 then
+    say "x is 2"
+else
+    say "x is something else"
+end

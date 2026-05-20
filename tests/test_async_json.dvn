@@ -1,0 +1,32 @@
+#!/usr/bin/env ./dvn
+note: Test asynchronous background tasks and native JSON parsing
+
+say "--- Testing Native JSON Parsing ---"
+let json_str be "{\"name\": \"Verdant\", \"version\": 1.2, \"status\": \"active\"}"
+let parsed be json parsed from json_str
+say "App Name: " plus parsed's name
+say "App Version: " plus parsed's version
+say "App Status: " plus parsed's status
+
+say "--- Testing JSON Serialization ---"
+let test_obj be an object where title is "Layman Lang" and awesome is true
+let serialized be json string of test_obj
+say serialized
+
+say "--- Testing Asynchronous Concurrency ---"
+to background_job using sleep_sec
+    say "background job started, will sleep for " plus sleep_sec
+    pause for sleep_sec seconds
+    return "Background job completed successfully!"
+end
+
+say "Spawning slow background task..."
+do background_job using 2 in the background as my_task
+
+say "Main thread is NOT blocked. Printing logs while task runs..."
+pause for 1 seconds
+say "Still running in foreground..."
+
+say "Waiting for background task to join..."
+wait for my_task
+say "Task finished! Result: " plus my_task

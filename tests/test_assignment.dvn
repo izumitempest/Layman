@@ -1,0 +1,9 @@
+#!/usr/bin/env ./dvn
+note: Test compound assignment
+
+let counter be 5
+increase counter by 1
+say "Counter after increase: " plus counter
+
+decrease counter by 2
+say "Counter after decrease: " plus counter

@@ -1,0 +1,8 @@
+#!/usr/bin/env ./dvn
+note: Test stack traces
+
+say "Testing detailed error messages..."
+set x to 10
+set y to 0
+set z to x divided by y
+say z

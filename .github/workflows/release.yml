@@ -1,0 +1,91 @@
+name: Release Standalone Binaries
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build:
+    name: Build Standalone Binary on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            artifact_name: layman-linux-x86_64
+            patchelf: true
+          - os: macos-latest
+            artifact_name: layman-macos-x86_64
+            patchelf: false
+          - os: windows-latest
+            artifact_name: layman-windows.exe
+            patchelf: false
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v3
+
+      - name: Setup Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.12'
+
+      - name: Install System Dependencies (Ubuntu)
+        if: matrix.patchelf
+        run: sudo apt-get update && sudo apt-get install -y patchelf
+
+      - name: Install Build Tooling
+        run: |
+          python -m pip install --upgrade pip
+          pip install nuitka zstandard
+
+      - name: Compile Executable with Nuitka
+        shell: bash
+        run: |
+          nuitka --onefile --remove-output main.py -o ${{ matrix.artifact_name }}
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v3
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: ${{ matrix.artifact_name }}
+
+  release:
+    name: Create GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v3
+
+      - name: Download Linux Binary
+        uses: actions/download-artifact@v3
+        with:
+          name: layman-linux-x86_64
+          path: .
+
+      - name: Download macOS Binary
+        uses: actions/download-artifact@v3
+        with:
+          name: layman-macos-x86_64
+          path: .
+
+      - name: Download Windows Binary
+        uses: actions/download-artifact@v3
+        with:
+          name: layman-windows.exe
+          path: .
+
+      - name: Create GitHub Release
+        id: create_release
+        uses: softprops/action-gh-release@v1
+        with:
+          files: |
+            layman-linux-x86_64
+            layman-macos-x86_64
+            layman-windows.exe
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

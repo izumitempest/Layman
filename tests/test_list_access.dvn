@@ -1,0 +1,9 @@
+#!/usr/bin/env ./dvn
+note: Test list access
+
+set scores to a list of 10, 20, 30
+set first to item 1 of scores
+set third to item 3 of scores
+
+say "First item is " plus first
+say "Third item is " plus third

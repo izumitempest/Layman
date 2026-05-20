@@ -1,0 +1,73 @@
+#!/usr/bin/env ./dvn
+
+note: Test variables and constants
+let x be 100
+say x
+keep greeting as "Hello Layman!"
+say greeting
+
+note: Test conditionals
+if x is greater than 50 then
+    say "x is large"
+else
+    say "x is small"
+end
+
+note: Test keep going while loop
+let i be 1
+keep going while i is less than 4
+    say i
+    increase i by 1
+end
+
+note: Test for loop
+for every number from 1 to 3 as num
+    say num
+end
+
+note: Test functions
+to greet using name and prefix defaulting to "Welcome"
+    say prefix
+    say name
+    return true
+end
+
+let ok be do greet using "Izumi" and "Hi"
+say ok
+
+note: Test lists
+let fruits be a list containing "apple", "banana"
+say item 1 from fruits
+add "cherry" to fruits
+say item 3 from fruits
+
+note: Test objects and property access
+let user be an object where name is "Layman Coder" and status is "Awesome"
+say user's name
+say user's status
+
+note: Test math, modulo & casting
+let r be what remains from 10 divided by 3
+say r
+
+let val be make "42" a number
+say val is a number
+
+let txt be make 99 text
+say txt is a text
+
+note: Test stdlib
+say the length of fruits
+say the uppercase of "layman"
+say replace "apple" with "orange" inside "apple pie"
+say round 4.6
+say the positive version of minus 42
+let rand be a random number between 10 and 20
+say rand is a number
+let time_now be the current system time
+say time_now is a number
+
+note: Test File I/O
+write "Layman File Content" into "temp.txt"
+read from "temp.txt" into loaded
+say loaded

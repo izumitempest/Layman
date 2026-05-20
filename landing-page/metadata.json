@@ -1,0 +1,6 @@
+{
+  "name": "Layman Landing Page",
+  "description": "A scroll-driven 3D landing page for Layman, a statically typed systems programming language with natural English syntax.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

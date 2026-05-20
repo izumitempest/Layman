@@ -1,0 +1,79 @@
+{
+    "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+    "name": "DVN",
+    "patterns": [
+        {
+            "include": "#comments"
+        },
+        {
+            "include": "#keywords"
+        },
+        {
+            "include": "#strings"
+        },
+        {
+            "include": "#numbers"
+        },
+        {
+            "include": "#operators"
+        }
+    ],
+    "repository": {
+        "comments": {
+            "patterns": [
+                {
+                    "name": "comment.line.dvn",
+                    "match": "\\bnote:.*$"
+                }
+            ]
+        },
+        "keywords": {
+            "patterns": [
+                {
+                    "name": "keyword.control.dvn",
+                    "match": "\\b(if|then|otherwise|repeat while|count from|to|as|how to|give back|execute|attempt|on error|finish|stop repeating|skip to next|inspect|when|defaulting to|read|write|bring in|borrow)\\b"
+                },
+                {
+                    "name": "storage.type.dvn",
+                    "match": "\\b(set|lock|number|text|boolean|list|entity|nothing|system arguments|system secrets)\\b"
+                },
+                {
+                    "name": "support.function.dvn",
+                    "match": "\\b(say|ask|add|increase|decrease|length of|uppercase of|replace|round|absolute value of|random number between|current system time|pause for)\\b"
+                }
+            ]
+        },
+        "strings": {
+            "patterns": [
+                {
+                    "name": "string.quoted.double.dvn",
+                    "begin": "\"",
+                    "end": "\"",
+                    "patterns": [
+                        {
+                            "name": "variable.interpolation.dvn",
+                            "match": "\\{.*?\\}"
+                        }
+                    ]
+                }
+            ]
+        },
+        "numbers": {
+            "patterns": [
+                {
+                    "name": "constant.numeric.dvn",
+                    "match": "\\b\\d+(\\.\\d+)?\\b"
+                }
+            ]
+        },
+        "operators": {
+            "patterns": [
+                {
+                    "name": "keyword.operator.dvn",
+                    "match": "\\b(plus|minus|times|divided by|is equal to|is not equal to|is greater than|is less than|and|or|not|of|by|from|is a|with|in|seconds?)\\b"
+                }
+            ]
+        }
+    },
+    "scopeName": "source.dvn"
+}

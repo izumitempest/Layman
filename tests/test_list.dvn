@@ -1,0 +1,5 @@
+#!/usr/bin/env ./dvn
+note: Test lists
+
+set scores to a list of 10, 20, 30
+say scores

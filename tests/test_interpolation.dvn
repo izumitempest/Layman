@@ -1,0 +1,8 @@
+#!/usr/bin/env ./dvn
+note: Test string interpolation
+
+let user_name be "Alice"
+say "Hello {user_name}"
+
+let age be 25
+say "You are {age} years old"

@@ -1,0 +1,14 @@
+#!/usr/bin/env ./dvn
+note: Test file IO
+
+set filename to "test_output.txt"
+set content to "This is a test file.\nIt has multiple lines.\n"
+
+say "Writing to file..."
+write content to filename
+
+say "Reading from file..."
+read text from filename as file_content
+say file_content
+
+

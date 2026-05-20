@@ -1,0 +1,20 @@
+#!/usr/bin/env ./dvn
+note: Test loop control
+
+say "Testing break in while loop:"
+let x be 1
+keep going while x is less than 10
+    if x is equal to 5 then
+        stop repeating
+    end
+    say x
+    increase x by 1
+end
+
+say "Testing continue in for loop:"
+for every number from 1 to 5 as i
+    if i is equal to 3 then
+        skip to next
+    end
+    say i
+end

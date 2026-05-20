@@ -1,0 +1,26 @@
+#!/usr/bin/env ./dvn
+note: Test system subprocess command execution and HTTP fetch requests
+
+say "--- Testing Command Execution ---"
+run command "echo 'Hello from Layman Shell!'" getting output into shell_res
+say shell_res's stdout
+say shell_res's exit_code
+
+say "--- Testing HTTP GET Request ---"
+fetch from "https://httpbin.org/get?name=Layman" into get_res
+say get_res's status
+if get_res's status is equal to 200 then
+    say "HTTP GET request was successful!"
+else
+    say "HTTP GET request failed!"
+end
+
+say "--- Testing HTTP POST Request with Payload ---"
+let options be an object where method is "POST" and body is "Layman payload validation"
+fetch from "https://httpbin.org/post" with options into post_res
+say post_res's status
+if post_res's status is equal to 200 then
+    say "HTTP POST request was successful!"
+else
+    say "HTTP POST request failed!"
+end
