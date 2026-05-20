@@ -15,3 +15,4 @@ set result to execute factorial with 5
 say "The factorial of 5 is " plus result
 
 
+if n is equal to 0 then

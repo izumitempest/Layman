@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"io/ioutil"
 	"layman/compiler"
+	"layman/lexer"
 	"layman/lsp"
+	"layman/parser"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -167,12 +169,32 @@ func formatScript(filePath string, writeBack bool) {
 		os.Exit(1)
 	}
 
+	// Validate syntax via Lexer and Parser first to avoid corrupting files on syntax errors
+	l := lexer.NewLexer(string(content))
+	tokens, err := l.Tokenize()
+	if err != nil {
+		fmt.Printf("Formatting aborted: Lexer error: %v\n", err)
+		os.Exit(1)
+	}
+	p := parser.NewParser(tokens)
+	_, err = p.Parse()
+	if err != nil {
+		fmt.Printf("Formatting aborted: Parser error: %v\n", err)
+		os.Exit(1)
+	}
+
 	formatted := compiler.FormatCode(string(content))
 
 	if writeBack {
-		err = ioutil.WriteFile(filePath, []byte(formatted), 0644)
+		tmpPath := filePath + ".tmp"
+		err = ioutil.WriteFile(tmpPath, []byte(formatted), 0644)
 		if err != nil {
-			fmt.Printf("Failed to write file: %v\n", err)
+			fmt.Printf("Failed to write temporary formatting file: %v\n", err)
+			os.Exit(1)
+		}
+		err = os.Rename(tmpPath, filePath)
+		if err != nil {
+			fmt.Printf("Failed to apply formatting atomically: %v\n", err)
 			os.Exit(1)
 		}
 		fmt.Printf("Successfully formatted: %s\n", filePath)

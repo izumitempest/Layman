@@ -446,6 +446,27 @@ func toFloat64(val interface{}) float64 {
 		panic(fmt.Sprintf("Cannot convert %T to float64", val))
 	}
 }
+
+func asFloat64(val interface{}) float64 {
+	if f, ok := val.(float64); ok {
+		return f
+	}
+	panic(fmt.Sprintf("DVN Runtime Type Error: expected number, got %T", val))
+}
+
+func asString(val interface{}) string {
+	if s, ok := val.(string); ok {
+		return s
+	}
+	panic(fmt.Sprintf("DVN Runtime Type Error: expected text, got %T", val))
+}
+
+func asBool(val interface{}) bool {
+	if b, ok := val.(bool); ok {
+		return b
+	}
+	panic(fmt.Sprintf("DVN Runtime Type Error: expected boolean, got %T", val))
+}
 `
 
 // TypeInferrer: Static compile-time type validation pass
@@ -892,6 +913,14 @@ func (t *Transpiler) getValAsType(node parser.Node, nodeStr string, targetType s
 	}
 	if inferredType == targetType {
 		return nodeStr
+	}
+	switch targetType {
+	case "float64":
+		return fmt.Sprintf("asFloat64(%s)", nodeStr)
+	case "string":
+		return fmt.Sprintf("asString(%s)", nodeStr)
+	case "bool":
+		return fmt.Sprintf("asBool(%s)", nodeStr)
 	}
 	return fmt.Sprintf("%s.(%s)", nodeStr, targetType)
 }
@@ -1492,8 +1521,13 @@ func (t *Transpiler) VisitBinaryOpNode(n *parser.BinaryOpNode) interface{} {
 				exprType = tName
 			}
 		}
-		if exprType == "float64" || exprType == "string" || exprType == "bool" {
-			return fmt.Sprintf("plus(%s, %s).(%s)", leftStr, rightStr, exprType)
+		switch exprType {
+case "float64":
+			return fmt.Sprintf("asFloat64(plus(%s, %s))", leftStr, rightStr)
+		case "string":
+			return fmt.Sprintf("asString(plus(%s, %s))", leftStr, rightStr)
+		case "bool":
+			return fmt.Sprintf("asBool(plus(%s, %s))", leftStr, rightStr)
 		}
 		return fmt.Sprintf("plus(%s, %s)", leftStr, rightStr)
 	case lexer.TokenType_MINUS:

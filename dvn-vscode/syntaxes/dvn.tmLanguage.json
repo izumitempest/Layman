@@ -23,7 +23,7 @@
             "patterns": [
                 {
                     "name": "comment.line.dvn",
-                    "match": "\\bnote:.*$"
+                    "match": "(^#!.*$|\\bnote:.*$|^#.*$)"
                 }
             ]
         },
@@ -31,15 +31,15 @@
             "patterns": [
                 {
                     "name": "keyword.control.dvn",
-                    "match": "\\b(if|then|else|keep going while|for every number from|to|as|using|return|do|attempt|on error|end|stop repeating|skip to next|check|if it is|use everything from|read|write|bring in|borrow)\\b"
+                    "match": "\\b(if|then|else|otherwise|repeat while|keep going while|for every number from|count from|to|as|how to|using|give back|return|execute|attempt|on error as|on error|end|finish|stop repeating|skip to next|inspect|check|if it is|when|defaulting to|read|write|bring in|borrow|use everything from|use|wait for|pause for|seconds|second)\\b"
                 },
                 {
                     "name": "storage.type.dvn",
-                    "match": "\\b(let|be|keep|nothing|system arguments|system secrets)\\b"
+                    "match": "\\b(let|set|lock|getting|output|into|with|be|is|keep|nothing|empty|system arguments|system secrets|a list containing|a list of|an object where|an entity with|json parsed from|json string of)\\b"
                 },
                 {
                     "name": "support.function.dvn",
-                    "match": "\\b(say|ask|add|increase|decrease|length of|uppercase of|replace|round|positive version of|random number between|current system time|pause for)\\b"
+                    "match": "\\b(say|ask|add|increase|decrease|by|length of|the length of|uppercase of|the uppercase of|replace|inside|round|absolute value of|the positive version of|random number between|current system time|the current system time)\\b"
                 }
             ]
         },
@@ -70,7 +70,7 @@
             "patterns": [
                 {
                     "name": "keyword.operator.dvn",
-                    "match": "\\b(plus|minus|times|divided by|what remains from|to the power of|is equal to|is not equal to|is greater than|is less than|and|or|not|of|by|from|is a|with|inside|seconds?|a number|text|boolean|list|object)\\b"
+                    "match": "\\b(plus|minus|times|divided by|what remains from|to the power of|is equal to|is not equal to|is greater than|is less than|and|or|not|of|from|is a|is a number|is a text|is a boolean|is a list|is an object)\\b"
                 }
             ]
         }

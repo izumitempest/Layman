@@ -100,6 +100,7 @@ func (s *Server) handleRequest(req *Request) error {
 			"capabilities": map[string]interface{}{
 				"textDocumentSync": 1, // Full document synchronization
 				"hoverProvider":    true,
+				"documentFormattingProvider": true,
 			},
 		}
 		resp := Response{
@@ -156,6 +157,62 @@ func (s *Server) handleRequest(req *Request) error {
 				Contents: MarkupContent{
 					Kind:  "markdown",
 					Value: hoverInfo,
+				},
+			},
+		}
+		return WriteMessage(resp)
+
+	case "textDocument/formatting":
+		var params struct {
+			TextDocument struct {
+				URI string `json:"uri"`
+			} `json:"textDocument"`
+		}
+		err := json.Unmarshal(req.Params, &params)
+		if err != nil {
+			return err
+		}
+
+		text, exists := s.workspace.Get(params.TextDocument.URI)
+		if !exists {
+			return fmt.Errorf("document not found: %s", params.TextDocument.URI)
+		}
+
+		formatted := compiler.FormatCode(text)
+
+		lines := strings.Split(text, "\n")
+		lastLineIndex := len(lines) - 1
+		if lastLineIndex < 0 {
+			lastLineIndex = 0
+		}
+		lastLineLength := 0
+		if len(lines) > 0 {
+			lastLineLength = len(lines[len(lines)-1])
+		}
+
+		type Position struct {
+			Line      int `json:"line"`
+			Character int `json:"character"`
+		}
+		type Range struct {
+			Start Position `json:"start"`
+			End   Position `json:"end"`
+		}
+		type TextEdit struct {
+			Range   Range  `json:"range"`
+			NewText string `json:"newText"`
+		}
+
+		resp := Response{
+			JsonRPC: "2.0",
+			ID:      req.ID,
+			Result: []TextEdit{
+				{
+					Range: Range{
+						Start: Position{Line: 0, Character: 0},
+						End:   Position{Line: lastLineIndex, Character: lastLineLength},
+					},
+					NewText: formatted,
 				},
 			},
 		}

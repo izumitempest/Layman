@@ -10,7 +10,7 @@
         "onLanguage:dvn"
     ],
     "engines": {
-        "vscode": "^1.60.0"
+        "vscode": "^1.75.0"
     },
     "categories": [
         "Programming Languages",
@@ -21,13 +21,13 @@
             {
                 "id": "dvn",
                 "aliases": [
+                    "DVN",
                     "Layman",
-                    "layman"
+                    "dvn"
                 ],
                 "extensions": [
                     ".dvn"
                 ],
-                "icon": "./icon.png",
                 "configuration": "./language-configuration.json"
             }
         ],
@@ -35,7 +35,7 @@
             {
                 "language": "dvn",
                 "scopeName": "source.dvn",
-                "path": "./syntaxes/dvn.tmLanguage.json"
+                "path": "./dvn.tmLanguage.json"
             }
         ]
     },
