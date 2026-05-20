@@ -791,6 +791,8 @@ type Transpiler struct {
 	funcsBuilder *strings.Builder
 	indentVal    int
 	declaredVars map[string]bool
+	functions    map[string]*parser.FunctionDeclNode
+	inferrer     *TypeInferrer
 }
 
 // VisitBorrowNode implements [parser.Visitor].
@@ -803,6 +805,7 @@ func NewTranspiler() *Transpiler {
 		builder:      &strings.Builder{},
 		funcsBuilder: &strings.Builder{},
 		declaredVars: make(map[string]bool),
+		functions:    make(map[string]*parser.FunctionDeclNode),
 	}
 }
 
@@ -822,6 +825,8 @@ func (t *Transpiler) Transpile(node parser.Node) (out string, err error) {
 	if err := ti.Infer(node); err != nil {
 		return "", err
 	}
+	t.inferrer = ti
+	t.collectFunctions(node)
 
 	t.indentVal = 1
 	node.Accept(t)
@@ -836,6 +841,33 @@ func (t *Transpiler) Transpile(node parser.Node) (out string, err error) {
 	finalBuilder.WriteString("}\n")
 
 	return finalBuilder.String(), nil
+}
+
+func (t *Transpiler) collectFunctions(node parser.Node) {
+	if node == nil {
+		return
+	}
+	switch n := node.(type) {
+	case *parser.ProgramNode:
+		for _, stmt := range n.Statements {
+			t.collectFunctions(stmt)
+		}
+	case *parser.FunctionDeclNode:
+		t.functions[n.Name] = n
+		t.collectFunctions(n.Body)
+	case *parser.IfNode:
+		t.collectFunctions(n.ThenBranch)
+		if n.ElseBranch != nil {
+			t.collectFunctions(n.ElseBranch)
+		}
+	case *parser.WhileNode:
+		t.collectFunctions(n.Body)
+	case *parser.ForNode:
+		t.collectFunctions(n.Body)
+	case *parser.TryCatchNode:
+		t.collectFunctions(n.TryBlock)
+		t.collectFunctions(n.CatchBlock)
+	}
 }
 
 func (t *Transpiler) VisitProgramNode(n *parser.ProgramNode) interface{} {
@@ -953,7 +985,16 @@ func (t *Transpiler) VisitFunctionDeclNode(n *parser.FunctionDeclNode) interface
 	oldIndent := t.indentVal
 	t.indentVal = 0
 
-	t.builder.WriteString(t.indent() + fmt.Sprintf("func %s(args ...interface{}) interface{} {\n", n.Name))
+	paramNames := []string{}
+	for _, param := range n.Params {
+		paramNames = append(paramNames, param.Name)
+	}
+
+	sig := ""
+	if len(paramNames) > 0 {
+		sig = strings.Join(paramNames, ", ") + " interface{}"
+	}
+	t.builder.WriteString(t.indent() + fmt.Sprintf("func %s(%s) interface{} {\n", n.Name, sig))
 	t.indentVal++
 
 	// Function scope variables tracking
@@ -962,17 +1003,7 @@ func (t *Transpiler) VisitFunctionDeclNode(n *parser.FunctionDeclNode) interface
 		oldVars[k] = v
 	}
 
-	for i, param := range n.Params {
-		t.builder.WriteString(t.indent())
-		t.builder.WriteString(fmt.Sprintf("var %s interface{}\n", param.Name))
-		t.builder.WriteString(t.indent() + fmt.Sprintf("if len(args) > %d {\n", i))
-		t.builder.WriteString(t.indent() + fmt.Sprintf("\t%s = args[%d]\n", param.Name, i))
-		if param.DefaultExpr != nil {
-			defValStr := param.DefaultExpr.Accept(t).(string)
-			t.builder.WriteString(t.indent() + "} else {\n")
-			t.builder.WriteString(t.indent() + fmt.Sprintf("\t%s = %s\n", param.Name, defValStr))
-		}
-		t.builder.WriteString(t.indent() + "}\n")
+	for _, param := range n.Params {
 		t.builder.WriteString(t.indent() + fmt.Sprintf("_ = %s\n", param.Name))
 		t.declaredVars[param.Name] = true
 	}
@@ -1212,6 +1243,7 @@ func (t *Transpiler) VisitLiteralNode(n *parser.LiteralNode) interface{} {
 
 		var parts []string
 		var args []string
+		var argNodes []parser.Node
 		runes := []rune(v)
 		inBrace := false
 		var currentPart []rune
@@ -1233,9 +1265,11 @@ func (t *Transpiler) VisitLiteralNode(n *parser.LiteralNode) interface{} {
 					if err == nil && exprNode != nil {
 						transpiledExpr := exprNode.Accept(t).(string)
 						args = append(args, transpiledExpr)
+						argNodes = append(argNodes, exprNode)
 						parts = append(parts, "%v")
 					} else {
 						args = append(args, exprStr)
+						argNodes = append(argNodes, nil)
 						parts = append(parts, "%v")
 					}
 					currentExpr = nil
@@ -1257,7 +1291,19 @@ func (t *Transpiler) VisitLiteralNode(n *parser.LiteralNode) interface{} {
 		for _, part := range parts {
 			if part == "%v" {
 				if argIdx < len(args) {
-					concatParts = append(concatParts, fmt.Sprintf("to_str(%s)", args[argIdx]))
+					argNode := argNodes[argIdx]
+					inferredType := "interface{}"
+					if argNode != nil && t.inferrer != nil {
+						if tName, ok := argNode.Accept(t.inferrer).(string); ok {
+							inferredType = tName
+						}
+					}
+
+					if inferredType == "string" {
+						concatParts = append(concatParts, args[argIdx])
+					} else {
+						concatParts = append(concatParts, fmt.Sprintf("to_str(%s)", args[argIdx]))
+					}
 					argIdx++
 				}
 			} else if part != "" {
@@ -1324,9 +1370,24 @@ func (t *Transpiler) VisitObjectAccessNode(n *parser.ObjectAccessNode) interface
 }
 
 func (t *Transpiler) VisitCallNode(n *parser.CallNode) interface{} {
+	decl, exists := t.functions[n.Name]
 	argsList := []string{}
-	for _, arg := range n.Args {
-		argsList = append(argsList, arg.Accept(t).(string))
+	if exists {
+		for i, param := range decl.Params {
+			if i < len(n.Args) {
+				argsList = append(argsList, n.Args[i].Accept(t).(string))
+			} else {
+				if param.DefaultExpr != nil {
+					argsList = append(argsList, param.DefaultExpr.Accept(t).(string))
+				} else {
+					argsList = append(argsList, "nil")
+				}
+			}
+		}
+	} else {
+		for _, arg := range n.Args {
+			argsList = append(argsList, arg.Accept(t).(string))
+		}
 	}
 	return fmt.Sprintf("%s(%s)", n.Name, strings.Join(argsList, ", "))
 }
