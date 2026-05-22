@@ -1,8 +1,7 @@
-#!/usr/bin/env ./dvn
-note: Test constants
+note: keep (formerly lock) for constants
 
-lock pi to 3.14
-say "pi is " plus pi
+keep pi as 3.14159
+say pi
 
-note: This should fail
-set pi to 3
+let pi be 3
+say "shadowed: " plus pi

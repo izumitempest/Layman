@@ -1,14 +1,7 @@
-#!/usr/bin/env ./dvn
-note: Test imports
+use everything from "math_tools.dvn"
 
-say "Bringing in all tools..."
-bring in "math_tools.dvn"
-say pi
-set sq to execute square with 5
-say sq
+let sq be do square using 5
+say "5 squared is " plus sq
 
-say "Borrowing specific tools..."
-borrow square and pi from "math_tools.dvn"
-set sq2 to execute square with 10
-say sq2
-say pi
+let sq2 be do square using 10
+say "10 squared is " plus sq2

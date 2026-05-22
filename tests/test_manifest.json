@@ -1,0 +1,19 @@
+{
+  "skip": [
+    "test_input.dvn",
+    "calculator.dvn",
+    "test_system_fetch.dvn",
+    "main.dvn",
+    "math.dvn",
+    "string_utils.dvn"
+  ],
+  "expect": {
+    "hello.dvn": "Hello, World!",
+    "test_factorial.dvn": "120",
+    "test_nothing.dvn": "x is nothing",
+    "test_math.dvn": "remainder",
+    "test_imports.dvn": "squared",
+    "test_file_io.dvn": "Line one",
+    "odd_even.dvn": "Even number"
+  }
+}

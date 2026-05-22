@@ -36,5 +36,6 @@ if ($UserPath -split ';' -notcontains $InstallDir) {
 Write-Host "`n==============================================" -ForegroundColor Green
 Write-Host "✅ Installation complete!" -ForegroundColor White -Bold
 Write-Host "Layman is now installed globally."
-Write-Host "Please restart your terminal to reload PATH, then run: layman [script.dvn]" -ForegroundColor Green
+Write-Host "Go must be installed for 'layman run' and 'layman build'." -ForegroundColor Yellow
+Write-Host "Restart your terminal, then run: layman run script.dvn" -ForegroundColor Green
 Write-Host "==============================================" -ForegroundColor Green

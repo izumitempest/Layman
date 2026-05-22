@@ -1,17 +1,9 @@
-#!/usr/bin/env ./dvn
-note: Test system environment
+note: System builtins
 
-say "System Arguments:"
-set args to system arguments
-say args
+let args be system arguments
+say "argc: " plus the length of args
 
-say "System Secrets:"
-set secrets to system secrets
-if secrets is a entity then
-    say "Secrets loaded successfully."
-finish
-
-if secrets let ["username", "password"] then
-    say secrets’username
-    say secrets’password
-finish
+let secrets be system secrets
+if secrets is an object then
+    say "secrets loaded"
+end

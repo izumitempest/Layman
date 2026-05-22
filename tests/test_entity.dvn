@@ -1,5 +1,2 @@
-#!/usr/bin/env ./dvn
-note: Test entities
-
-set user to an entity with name "Alice" and role "Admin"
-say user
+let user be an entity with name "Alice" and role "Admin"
+say user's name

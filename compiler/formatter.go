@@ -1,12 +1,28 @@
 package compiler
 
 import (
+	"layman/lexer"
+	"layman/parser"
 	"regexp"
 	"strings"
 )
 
-// FormatCode formats a DVN source code string with standard 4-space indentation.
+// FormatCode formats DVN source. Uses the AST pretty-printer when the file parses cleanly.
 func FormatCode(code string) string {
+	l := lexer.NewLexer(code)
+	tokens, err := l.Tokenize()
+	if err == nil {
+		p := parser.NewParser(tokens)
+		ast, err := p.Parse()
+		if err == nil && ast != nil {
+			return PrettyPrint(ast)
+		}
+	}
+	return formatCodeLegacy(code)
+}
+
+// formatCodeLegacy applies line-based indentation when parsing fails.
+func formatCodeLegacy(code string) string {
 	lines := strings.Split(code, "\n")
 	var formattedLines []string
 	indentVal := 0

@@ -3,11 +3,13 @@ import hljs from 'highlight.js/lib/core';
 import rust from 'highlight.js/lib/languages/rust';
 
 const KEYWORDS = [
-  'let', 'be', 'keep', 'as', 'if', 'then', 'else', 'end', 'return', 'say', 'to', 'using',
-  'do', 'in', 'the', 'background', 'wait', 'for', 'fetch', 'from', 'with', 'into', 'is',
-  'equal', 'attempt', 'on', 'error', 'verify', 'that', 'ensure', 'json', 'parsed', 'plus',
-  'times', 'minus', 'divided', 'by', 'what', 'remains', 'greater', 'less', 'than', 'an',
-  'object', 'where', 'and', 'a', 'list', 'containing', 'item', 'not'
+  'note', 'say', 'ask', 'set', 'to', 'let', 'be', 'keep', 'as', 'if', 'then', 'else',
+  'otherwise', 'finish', 'end', 'how', 'give', 'back', 'return', 'execute', 'with', 'using',
+  'do', 'in', 'the', 'background', 'wait', 'for', 'fetch', 'from', 'into', 'is', 'equal',
+  'attempt', 'on', 'error', 'verify', 'that', 'ensure', 'json', 'parsed', 'plus', 'times',
+  'minus', 'divided', 'by', 'what', 'remains', 'greater', 'less', 'than', 'an', 'object',
+  'where', 'and', 'a', 'list', 'containing', 'item', 'not', 'repeat', 'while', 'increase',
+  'decrease', 'pause', 'seconds', 'nothing'
 ];
 
 hljs.registerLanguage('rust', rust);

@@ -3,6 +3,7 @@ package parser
 import (
 	"fmt"
 	"layman/lexer"
+	"layman/plainerrors"
 	"strconv"
 )
 
@@ -46,10 +47,10 @@ func (p *Parser) match(tType lexer.TokenType) bool {
 	return false
 }
 
-func (p *Parser) expect(tType lexer.TokenType, msg string) lexer.Token {
+func (p *Parser) expect(tType lexer.TokenType, context string) lexer.Token {
 	tok := p.currentToken()
 	if tok.Type != tType {
-		panic(fmt.Sprintf("%s at line %d, col %d. Got %s ('%s')", msg, tok.Line, tok.Column, tok.Type, tok.Value))
+		panic(plainerrors.Expect(plainerrors.PhraseForTokenType(string(tType)), context, tok.Line, tok.Value))
 	}
 	p.advance()
 	return tok
@@ -58,7 +59,7 @@ func (p *Parser) expect(tType lexer.TokenType, msg string) lexer.Token {
 func (p *Parser) Parse() (ast *ProgramNode, err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			err = fmt.Errorf("Parser panic: %v", r)
+			err = fmt.Errorf("%v", r)
 		}
 	}()
 
@@ -73,7 +74,8 @@ func (p *Parser) Parse() (ast *ProgramNode, err error) {
 
 		// Expect newline or EOF
 		if p.currentToken().Type != lexer.TokenType_EOF && p.currentToken().Type != lexer.TokenType_NEWLINE {
-			return nil, fmt.Errorf("Expected newline after statement at line %d, col %d", p.currentToken().Line, p.currentToken().Column)
+			tok := p.currentToken()
+			return nil, fmt.Errorf("%s", plainerrors.NewlineAfterStatement(tok.Line, tok.Column, tok.Value))
 		}
 	}
 	return &ProgramNode{Statements: statements}, nil
@@ -82,7 +84,7 @@ func (p *Parser) Parse() (ast *ProgramNode, err error) {
 func (p *Parser) ParseExpression() (node Node, err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			err = fmt.Errorf("Parser panic: %v", r)
+			err = fmt.Errorf("%v", r)
 		}
 	}()
 	return p.expression(), nil
@@ -126,7 +128,7 @@ func (p *Parser) statement() Node {
 		if nextTok.Type == lexer.TokenType_BE || nextTok.Type == lexer.TokenType_AS || nextTok.Type == lexer.TokenType_TO {
 			p.advance()
 		} else {
-			panic(fmt.Sprintf("Expected 'be', 'as', or 'to' after variable name, but got %v", nextTok.Value))
+			panic(plainerrors.Unexpected(nextTok.Line, nextTok.Value, "after the variable name, write to, be, or is"))
 		}
 		expr := p.expression()
 		return &SetNode{Name: varTok.Value, ValueExpr: expr}
@@ -294,7 +296,8 @@ func (p *Parser) statement() Node {
 				defaultBranch = &ProgramNode{Statements: bodyStatements}
 
 			} else {
-				panic(fmt.Sprintf("Expected 'if it is' or 'else' in check statement, got %v", p.currentToken()))
+				tok := p.currentToken()
+				panic(plainerrors.Unexpected(tok.Line, tok.Value, "in a check block, use if it is ... then or else"))
 			}
 		}
 
@@ -751,5 +754,5 @@ func (p *Parser) basePrimaryExpr() Node {
 		return expr
 	}
 
-	panic(fmt.Sprintf("Unexpected token %s ('%s') in expression at line %d, col %d", tok.Type, tok.Value, tok.Line, tok.Column))
+	panic(plainerrors.Unexpected(tok.Line, tok.Value, "this is not valid inside an expression"))
 }

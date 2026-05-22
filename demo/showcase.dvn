@@ -1,0 +1,23 @@
+note: Open this file in Cursor to try syntax colors, hover, format, and diagnostics.
+
+how to greet with name
+    say "Hello, " plus name
+    give back true
+finish
+
+set user to ask "What is your name? " as user
+execute greet with user
+
+set scores to a list containing 10, 20, 30
+if the length of scores is greater than 2 then
+    say "We have enough scores."
+otherwise
+    say "Need more scores."
+finish
+
+set bad to "not json"
+attempt
+    set data to json parsed from bad
+on error as err
+    say "Caught error: " plus err
+end

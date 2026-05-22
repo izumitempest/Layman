@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"io/ioutil"
 	"layman/compiler"
 	"layman/lexer"
 	"layman/parser"
@@ -10,7 +9,7 @@ import (
 )
 
 func main() {
-	content, err := ioutil.ReadFile(os.Args[1])
+	content, err := os.ReadFile(os.Args[1])
 	if err != nil {
 		fmt.Println("Read error:", err)
 		os.Exit(1)

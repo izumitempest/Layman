@@ -2,6 +2,7 @@ package lexer
 
 import (
 	"fmt"
+	"layman/plainerrors"
 	"regexp"
 	"strings"
 )
@@ -106,11 +107,20 @@ type Token struct {
 	Column int
 }
 
+// Warning is an optional non-fatal notice from the lexer (reserved for future style hints).
+type Warning struct {
+	Line    int
+	Column  int
+	Alias   string
+	Message string
+}
+
 type Lexer struct {
-	text   string
-	pos    int
-	line   int
-	column int
+	text     string
+	pos      int
+	line     int
+	column   int
+	warnings []Warning
 }
 
 func NewLexer(text string) *Lexer {
@@ -120,6 +130,11 @@ func NewLexer(text string) *Lexer {
 		line:   1,
 		column: 1,
 	}
+}
+
+// Warnings returns notices collected during Tokenize (usually empty).
+func (l *Lexer) Warnings() []Warning {
+	return l.warnings
 }
 
 // Regex compile for strings (handling escapes)
@@ -268,7 +283,7 @@ func (l *Lexer) Tokenize() ([]Token, error) {
 		if char == '"' {
 			loc := stringRegex.FindStringIndex(l.text[l.pos:])
 			if loc == nil {
-				return nil, fmt.Errorf("Unterminated string literal at line %d, col %d", l.line, l.column)
+				return nil, fmt.Errorf("%s", plainerrors.LexerUnterminatedString(l.line, l.column))
 			}
 			strVal := l.text[l.pos+loc[0] : l.pos+loc[1]]
 			// Clean escapes
@@ -369,7 +384,7 @@ func (l *Lexer) Tokenize() ([]Token, error) {
 			continue
 		}
 
-		return nil, fmt.Errorf("Unexpected character '%c' at line %d, col %d", char, l.line, l.column)
+		return nil, fmt.Errorf("%s", plainerrors.LexerUnexpectedCharacter(rune(char), l.line, l.column))
 	}
 
 	tokens = append(tokens, Token{Type: TokenType_EOF, Value: "", Line: l.line, Column: l.column})

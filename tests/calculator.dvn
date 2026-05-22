@@ -1,0 +1,5 @@
+to calc_sum using a and b
+    ask "First number: " as a
+    ask "Second number: " as b
+    return a plus b
+end

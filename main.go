@@ -2,11 +2,11 @@ package main
 
 import (
 	"fmt"
-	"io/ioutil"
 	"layman/compiler"
 	"layman/lexer"
 	"layman/lsp"
 	"layman/parser"
+	"layman/testrunner"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -53,6 +53,9 @@ func main() {
 	case "lsp":
 		startLSP()
 
+	case "test":
+		runTests()
+
 	case "help":
 		printHelp()
 
@@ -72,39 +75,110 @@ func printHelp() {
 	fmt.Println("  build <script.dvn>         Transpiles and compiles script into a native standalone binary")
 	fmt.Println("  fmt <script.dvn> [-w]      Formats and colorizes code (pass -w/--write to overwrite file)")
 	fmt.Println("  lsp                        Starts the native Language Server over standard I/O")
+	fmt.Println("  test                       Run .dvn scripts in tests/ (see tests/test_manifest.json)")
 	fmt.Println("  help                       Displays this help menu")
 }
 
+func findTestsDir() string {
+	wd, err := os.Getwd()
+	if err != nil {
+		return "tests"
+	}
+	for _, rel := range []string{"tests", filepath.Join("..", "tests")} {
+		p := filepath.Join(wd, rel)
+		if st, err := os.Stat(p); err == nil && st.IsDir() {
+			return p
+		}
+	}
+	return filepath.Join(wd, "tests")
+}
+
+func runTests() {
+	requireGoToolchain()
+	testsDir := findTestsDir()
+	laymanBin, err := os.Executable()
+	if err != nil {
+		laymanBin = "./layman"
+	}
+
+	manifest, err := testrunner.LoadManifest(testsDir)
+	if err != nil {
+		fmt.Printf("Failed to load test manifest: %v\n", err)
+		os.Exit(1)
+	}
+
+	results, err := testrunner.Run(testsDir, laymanBin, manifest)
+	if err != nil {
+		fmt.Printf("Test runner error: %v\n", err)
+		os.Exit(1)
+	}
+
+	passed := 0
+	for _, r := range results {
+		if r.OK {
+			passed++
+			fmt.Printf("  ok  %s\n", r.Script)
+		} else {
+			fmt.Printf("  FAIL %s\n", r.Script)
+			if r.Err != "" {
+				fmt.Printf("       %s\n", r.Err)
+			}
+		}
+	}
+
+	failed := testrunner.Failed(results)
+	fmt.Printf("\n%d passed, %d failed (%d skipped)\n", passed, len(failed), len(manifest.Skip))
+	if len(failed) > 0 {
+		os.Exit(1)
+	}
+}
+
+func requireGoToolchain() {
+	if _, err := exec.LookPath("go"); err != nil {
+		fmt.Println("Error: Go is not installed or not on PATH.")
+		fmt.Println("Install Go from https://go.dev/dl/ — layman run and layman build transpile to Go and invoke the Go toolchain.")
+		os.Exit(1)
+	}
+}
+
 func runScript(filePath string) {
+	requireGoToolchain()
 	goCode, err := compileToGo(filePath)
 	if err != nil {
 		fmt.Printf("Compilation failed: %v\n", err)
 		os.Exit(1)
 	}
 
-	// Write to temporary Go file
-	tmpFile := "layman_temp_run.go"
-	err = ioutil.WriteFile(tmpFile, []byte(goCode), 0644)
+	tmpFile, err := os.CreateTemp("", "layman_run_*.go")
 	if err != nil {
+		fmt.Printf("Failed to create temporary Go build file: %v\n", err)
+		os.Exit(1)
+	}
+	tmpPath := tmpFile.Name()
+	defer os.Remove(tmpPath)
+	if _, err = tmpFile.Write([]byte(goCode)); err != nil {
 		fmt.Printf("Failed to write temporary Go build file: %v\n", err)
 		os.Exit(1)
 	}
-	defer os.Remove(tmpFile)
+	if err = tmpFile.Close(); err != nil {
+		fmt.Printf("Failed to close temporary Go build file: %v\n", err)
+		os.Exit(1)
+	}
 
 	// Execute go run
-	cmd := exec.Command("go", "run", tmpFile)
+	cmd := exec.Command("go", "run", tmpPath)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	cmd.Stdin = os.Stdin
 
 	err = cmd.Run()
-	os.Remove(tmpFile)
 	if err != nil {
 		os.Exit(1)
 	}
 }
 
 func buildScript(filePath string) {
+	requireGoToolchain()
 	goCode, err := compileToGo(filePath)
 	if err != nil {
 		fmt.Printf("Compilation failed: %v\n", err)
@@ -114,7 +188,7 @@ func buildScript(filePath string) {
 	baseName := strings.TrimSuffix(filepath.Base(filePath), filepath.Ext(filePath))
 	goFile := baseName + ".layman.go"
 
-	err = ioutil.WriteFile(goFile, []byte(goCode), 0644)
+	err = os.WriteFile(goFile, []byte(goCode), 0644)
 	if err != nil {
 		fmt.Printf("Failed to write Go source file: %v\n", err)
 		os.Exit(1)
@@ -163,7 +237,7 @@ func startLSP() {
 }
 
 func formatScript(filePath string, writeBack bool) {
-	content, err := ioutil.ReadFile(filePath)
+	content, err := os.ReadFile(filePath)
 	if err != nil {
 		fmt.Printf("Failed to read file: %v\n", err)
 		os.Exit(1)
@@ -187,7 +261,7 @@ func formatScript(filePath string, writeBack bool) {
 
 	if writeBack {
 		tmpPath := filePath + ".tmp"
-		err = ioutil.WriteFile(tmpPath, []byte(formatted), 0644)
+		err = os.WriteFile(tmpPath, []byte(formatted), 0644)
 		if err != nil {
 			fmt.Printf("Failed to write temporary formatting file: %v\n", err)
 			os.Exit(1)

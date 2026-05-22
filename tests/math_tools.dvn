@@ -1,8 +1,7 @@
-#!/usr/bin/env ./dvn
-note: Math module
+note: Math utilities module
 
-how to square with x
-    give back x times x
-finish
+to square using x
+    return x times x
+end
 
-set pi to 3.14
+let pi be 3.14

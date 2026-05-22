@@ -1,5 +1,2 @@
-#!/usr/bin/env ./dvn
-note: Test parentheses
-
-set x to (5 plus 5) times 2
-say "Expected 20, got " plus x
+let x be (5 plus 5) times 2
+say x

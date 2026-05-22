@@ -1,0 +1,8 @@
+say "testing loop"
+for every number from 1 to 100 as i
+    if what remains from i divided by 2 is equal to 0 then
+        say "{i}: Even number"
+    else say "{i}: Odd number"
+        
+    end
+end

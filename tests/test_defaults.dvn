@@ -1,12 +1,8 @@
-#!/usr/bin/env ./dvn
-note: Test default arguments
+note: Default parameter values
 
-how to greet with name defaulting to "Guest"
-    say "Hello {name}"
-finish
+to greet using name defaulting to "Guest"
+    say "Hello, " plus name
+end
 
-say "Calling with argument:"
-execute greet with "Alice"
-
-say "Calling without argument:"
-execute greet
+do greet using "Alice"
+do greet

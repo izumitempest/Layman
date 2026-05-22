@@ -2,7 +2,7 @@ package compiler
 
 import (
 	"fmt"
-	"io/ioutil"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -123,7 +123,7 @@ func (lk *Linker) parseRecursive(absPath string) error {
 		return nil
 	}
 
-	content, err := ioutil.ReadFile(absPath)
+	content, err := os.ReadFile(absPath)
 	if err != nil {
 		return fmt.Errorf("Could not read file: %w", err)
 	}

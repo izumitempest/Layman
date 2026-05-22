@@ -98,9 +98,13 @@ func (s *Server) handleRequest(req *Request) error {
 	case "initialize":
 		result := map[string]interface{}{
 			"capabilities": map[string]interface{}{
-				"textDocumentSync": 1, // Full document synchronization
-				"hoverProvider":    true,
-				"documentFormattingProvider": true,
+				"textDocumentSync":             1,
+				"hoverProvider":                true,
+				"documentFormattingProvider":   true,
+				"completionProvider": map[string]interface{}{
+					"triggerCharacters": []string{" ", ".", "'"},
+				},
+				"definitionProvider": true,
 			},
 		}
 		resp := Response{
@@ -160,6 +164,54 @@ func (s *Server) handleRequest(req *Request) error {
 				},
 			},
 		}
+		return WriteMessage(resp)
+
+	case "textDocument/completion":
+		var params struct {
+			TextDocument struct {
+				URI string `json:"uri"`
+			} `json:"textDocument"`
+			Position Position `json:"position"`
+		}
+		if err := json.Unmarshal(req.Params, &params); err != nil {
+			return err
+		}
+		text, ok := s.workspace.Get(params.TextDocument.URI)
+		if !ok {
+			return fmt.Errorf("document not found")
+		}
+		items := CompletionItems(text, params.Position.Line, params.Position.Character)
+		resp := Response{JsonRPC: "2.0", ID: req.ID, Result: map[string]interface{}{
+			"isIncomplete": false,
+			"items":        items,
+		}}
+		return WriteMessage(resp)
+
+	case "textDocument/definition":
+		var params struct {
+			TextDocument struct {
+				URI string `json:"uri"`
+			} `json:"textDocument"`
+			Position Position `json:"position"`
+		}
+		if err := json.Unmarshal(req.Params, &params); err != nil {
+			return err
+		}
+		text, ok := s.workspace.Get(params.TextDocument.URI)
+		if !ok {
+			return fmt.Errorf("document not found")
+		}
+		defLine, defChar, defEnd, found := FindDefinition(text, params.TextDocument.URI, params.Position.Line, params.Position.Character)
+		if !found {
+			return WriteMessage(Response{JsonRPC: "2.0", ID: req.ID, Result: nil})
+		}
+		resp := Response{JsonRPC: "2.0", ID: req.ID, Result: map[string]interface{}{
+			"uri": params.TextDocument.URI,
+			"range": map[string]interface{}{
+				"start": map[string]int{"line": defLine, "character": defChar},
+				"end":   map[string]int{"line": defLine, "character": defEnd},
+			},
+		}}
 		return WriteMessage(resp)
 
 	case "textDocument/formatting":
@@ -243,16 +295,30 @@ func (s *Server) getHoverInfo(uri string, pos Position) string {
 
 	// 1. Support hovering over built-in core standard keywords / operators
 	switch word {
+	case "say":
+		return "**say** — Print a message to the screen.\n\nExample: `say \"Hello!\"`"
+	case "ask":
+		return "**ask** — Ask the user a question and store the answer.\n\nExample: `ask \"Name?\" as name`"
+	case "set":
+		return "**set** — Give a variable a value (reads like everyday English).\n\nExample: `set score to 10`"
+	case "how":
+		return "**how to … with …** — Define a function in plain language.\n\nExample: `how to greet with name`"
+	case "give":
+		return "**give back** — Return a value from a function."
+	case "if":
+		return "**if … then … otherwise … finish** — Run code only when a condition is true."
 	case "fetch":
-		return "### `fetch` Standard HTTP Client\nPerforms an asynchronous HTTP networking request (GET/POST) and maps the parsed JSON body back into Layman variables."
-	case "background", "background_job", "bg":
-		return "### `in the background as` Concurrency\nSpawns the target function inside a concurrent goroutine, returning a channel synchronization handle."
+		return "**fetch from** — Download data from a web address into a variable."
+	case "execute", "do":
+		return "**execute … with** — Call a function you defined.\n\nExample: `execute factorial with 5`"
 	case "pause":
-		return "### `pause for` Routine Sleep\nBlocks execution of the thread for the specified duration of seconds."
+		return "**pause for N seconds** — Wait before continuing."
 	case "wait":
-		return "### `wait for` Channel Sync\nBlocks execution until the target background task finishes and returns its resolution payload."
+		return "**wait for** — Wait until a background task finishes."
 	case "json":
-		return "### Native JSON Parser / Stringifier\nHandles automatic conversions between raw Layman Objects and serialized string schemas."
+		return "**json parsed from** / **json string of** — Convert between text and structured data."
+	case "note":
+		return "**note:** — A comment. Everything after `note:` on the line is ignored."
 	}
 
 	// 2. Perform dynamic Lexing/Parsing & Type Inference mapping in Go

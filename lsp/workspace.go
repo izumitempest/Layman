@@ -3,9 +3,10 @@ package lsp
 import (
 	"context"
 	"fmt"
-	"layman/compiler"
-	"layman/lexer"
-	"layman/parser"
+	"layman/diagnostics"
+	"net/url"
+	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 )
@@ -27,8 +28,6 @@ func (w *Workspace) Put(uri string, text string) {
 	w.mu.Lock()
 	w.documents[uri] = text
 	w.mu.Unlock()
-
-	// Trigger real-time concurrent AST diagnostics
 	w.TriggerDiagnostics(uri, text)
 }
 
@@ -47,6 +46,14 @@ func (w *Workspace) Delete(uri string) {
 		cancel()
 		delete(w.cancels, uri)
 	}
+	_ = WriteMessage(Notification{
+		JsonRPC: "2.0",
+		Method:  "textDocument/publishDiagnostics",
+		Params: PublishDiagnosticsParams{
+			URI:         uri,
+			Diagnostics: []Diagnostic{},
+		},
+	})
 }
 
 type Position struct {
@@ -61,8 +68,10 @@ type Range struct {
 
 type Diagnostic struct {
 	Range    Range  `json:"range"`
-	Severity int    `json:"severity"` // 1 = Error
+	Severity int    `json:"severity"` // 1=Error, 2=Warning, 3=Hint
 	Message  string `json:"message"`
+	Code     string `json:"code,omitempty"`
+	Source   string `json:"source,omitempty"`
 }
 
 type PublishDiagnosticsParams struct {
@@ -72,103 +81,116 @@ type PublishDiagnosticsParams struct {
 
 func (w *Workspace) TriggerDiagnostics(uri string, text string) {
 	w.mu.Lock()
-	// Cancel any active stale parsing thread for this document
 	if cancel, ok := w.cancels[uri]; ok {
 		cancel()
 	}
-
 	ctx, cancel := context.WithCancel(context.Background())
 	w.cancels[uri] = cancel
 	w.mu.Unlock()
 
-	// Run validation asynchronously in a goroutine
 	go func() {
-		// Small debounce to avoid choking CPU during continuous rapid keystrokes
 		select {
-		case <-time.After(50 * time.Millisecond):
+		case <-time.After(80 * time.Millisecond):
 		case <-ctx.Done():
 			return
 		}
 
-		diagnostics := []Diagnostic{}
-
-		// 1. Lexical Scanner
-		l := lexer.NewLexer(text)
-		tokens, err := l.Tokenize()
-		if err != nil {
-			diagnostics = append(diagnostics, parseErrorToDiagnostic(err, text))
-		} else {
-			// 2. Parser
-			p := parser.NewParser(tokens)
-			ast, err := p.Parse()
-			if err != nil {
-				diagnostics = append(diagnostics, parseErrorToDiagnostic(err, text))
-			} else {
-				// 3. TypeInferrer
-				ti := compiler.NewTypeInferrer()
-				err = ti.Infer(ast)
-				if err != nil {
-					diagnostics = append(diagnostics, parseErrorToDiagnostic(err, text))
-				}
-			}
+		filePath := uriToFilePath(uri)
+		opts := diagnostics.AnalyzeOptions{FilePath: filePath}
+		if filePath != "" {
+			opts.FullProgram = true
 		}
-
-		// Double-check cancellation before writing to Stdout
+		issues := diagnostics.Analyze(text, opts)
 		if ctx.Err() != nil {
 			return
 		}
 
-		// Publish Diagnostics back to VS Code
-		notification := Notification{
+		lspDiags := make([]Diagnostic, 0, len(issues))
+		for _, d := range issues {
+			lspDiags = append(lspDiags, laymanToLSPDiagnostic(d, text))
+		}
+
+		_ = WriteMessage(Notification{
 			JsonRPC: "2.0",
 			Method:  "textDocument/publishDiagnostics",
 			Params: PublishDiagnosticsParams{
 				URI:         uri,
-				Diagnostics: diagnostics,
+				Diagnostics: lspDiags,
 			},
-		}
-		_ = WriteMessage(notification)
+		})
 	}()
 }
 
-// parseErrorToDiagnostic extracts Line and Column from error strings and maps them to zero-indexed LSP ranges.
-func parseErrorToDiagnostic(err error, text string) Diagnostic {
-	msg := err.Error()
-	line := 1
-	col := 1
-
-	// Extract standard compiler error coords: "at line X, col Y" or similar
-	_, _ = fmt.Sscanf(msg, "Parser error: Expected newline after statement at line %d, col %d", &line, &col)
-	_, _ = fmt.Sscanf(msg, "Lexer error: Unexpected character '%*c' at line %d, col %d", &line, &col)
-	_, _ = fmt.Sscanf(msg, "Static Type Conflict: %*s at line %d, col %d", &line, &col)
-
-	// Fallback regex scanner if Sscanf doesn't match perfectly
-	if line == 1 && col == 1 {
-		// Just parse first line/column mention
-		var lParsed, cParsed int
-		n, _ := fmt.Sscanf(msg, "%*s line %d, col %d", &lParsed, &cParsed)
-		if n == 2 {
-			line = lParsed
-			col = cParsed
+func uriToFilePath(uri string) string {
+	if strings.HasPrefix(uri, "file://") {
+		u, err := url.Parse(uri)
+		if err != nil {
+			return ""
 		}
+		p, err := url.PathUnescape(u.Path)
+		if err != nil {
+			return ""
+		}
+		return filepath.FromSlash(p)
+	}
+	return ""
+}
+
+func laymanToLSPDiagnostic(d diagnostics.Diagnostic, text string) Diagnostic {
+	line := d.Line - 1
+	if line < 0 {
+		line = 0
+	}
+	col := d.Column - 1
+	if col < 0 {
+		col = 0
 	}
 
-	// LSP coordinates are zero-indexed
-	lspLine := line - 1
-	if lspLine < 0 {
-		lspLine = 0
+	endLine := d.EndLine - 1
+	if endLine < line {
+		endLine = line
 	}
-	lspCol := col - 1
-	if lspCol < 0 {
-		lspCol = 0
+	endCol := d.EndColumn - 1
+	if endCol <= col {
+		endCol = col + 8
+	}
+
+	lines := strings.Split(text, "\n")
+	if line < len(lines) && endCol > len(lines[line]) {
+		endCol = len(lines[line])
+	}
+
+	severity := 1
+	switch d.Severity {
+	case diagnostics.SeverityWarning:
+		severity = 2
+	case diagnostics.SeverityHint:
+		severity = 3
 	}
 
 	return Diagnostic{
 		Range: Range{
-			Start: Position{Line: lspLine, Character: lspCol},
-			End:   Position{Line: lspLine, Character: lspCol + 5}, // Highlight 5 chars as a visual indicator
+			Start: Position{Line: line, Character: col},
+			End:   Position{Line: endLine, Character: endCol},
 		},
-		Severity: 1, // Error
-		Message:  msg,
+		Severity: severity,
+		Message:  d.Message,
+		Code:     d.Code,
+		Source:   "layman",
 	}
+}
+
+// parseErrorToDiagnostic maps legacy error strings to LSP ranges (kept for compatibility).
+func parseErrorToDiagnostic(err error, text string) Diagnostic {
+	msg := err.Error()
+	line := 1
+	col := 1
+	_, _ = fmt.Sscanf(msg, "Parser error: Expected newline after statement at line %d, col %d", &line, &col)
+	_, _ = fmt.Sscanf(msg, "Unexpected character '%*c' at line %d, col %d", &line, &col)
+	return laymanToLSPDiagnostic(diagnostics.Diagnostic{
+		Line: line, Column: col,
+		Message: msg,
+		Severity: diagnostics.SeverityError,
+		Code: "parse-error",
+	}, text)
 }

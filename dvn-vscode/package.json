@@ -2,7 +2,7 @@
     "name": "layman-lang",
     "displayName": "Layman Language Support",
     "description": "Rich language support, syntax highlighting, and formatting for Layman programming language (.dvn files).",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "publisher": "izumi",
     "icon": "icon.png",
     "main": "./extension.js",
@@ -36,6 +36,27 @@
                 "language": "dvn",
                 "scopeName": "source.dvn",
                 "path": "./dvn.tmLanguage.json"
+            }
+        ],
+        "configuration": {
+            "title": "Layman",
+            "properties": {
+                "layman.languageServerPath": {
+                    "type": "string",
+                    "default": "",
+                    "description": "Path to the layman executable for LSP. Leave empty to use ./layman in the workspace or layman on PATH."
+                }
+            }
+        },
+        "configurationDefaults": {
+            "[dvn]": {
+                "editor.defaultFormatter": "izumi.layman-lang"
+            }
+        },
+        "commands": [
+            {
+                "command": "layman.runCurrentFile",
+                "title": "Layman: Run Current File"
             }
         ]
     },

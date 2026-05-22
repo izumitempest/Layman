@@ -1,19 +1,18 @@
-#!/usr/bin/env ./dvn
-note: Test type checking
+note: Runtime type checks
 
-set x to 42
+let x be 42
 if x is a number then
     say "x is a number"
-otherwise
+else
     say "x is not a number"
-finish
+end
 
-set y to "hello"
+let y be "hello"
 if y is a text then
-    say "y is a text"
-finish
+    say "y is text"
+end
 
-set z to a list of 1, 2, 3
+let z be a list containing 1, 2, 3
 if z is a list then
     say "z is a list"
-finish
+end

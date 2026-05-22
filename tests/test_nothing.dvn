@@ -1,9 +1,9 @@
 #!/usr/bin/env ./dvn
 note: Test nothing
 
-set x to nothing
+let x be nothing
 if x is equal to nothing then
     say "x is nothing"
-otherwise
+else
     say "x is something"
-finish
+end

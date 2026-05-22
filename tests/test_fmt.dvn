@@ -1,9 +1,9 @@
-how to calculate with x
-    set y to x plus 1
+to calculate using x
+    let y be x plus 1
     if y is greater than 10 then
         say "big"
-    otherwise
+    else
         say "small"
-    finish
-    give back y
-finish
+    end
+    return y
+end
